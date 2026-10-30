@@ -14,6 +14,8 @@ import admin from "firebase-admin";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import * as sockets from '../server/sockets.js';
 
+export const name = "push";
+
 /**
  * @type {import('ip-location-api').lookup}
  */
@@ -23,22 +25,23 @@ import DeviceDetector from "node-device-detector";
 import { autoActivateTotpReady } from './totp.js';
 import { autoActivateEsupnfcReady } from './esupnfc.js';
 
-const trustGcm_id = properties.getMethod('push').trustGcm_id;
-
-const api_url = properties.getEsupProperty('api_url');
+const { api_url } = properties.getEsup();
+const pushProperties = properties.getMethod('push');
+pushProperties.max_devices ||= 1;
+pushProperties.code_length ||= 6;
+pushProperties.token_secret_length ||= 128;
 
 /**
  * @type {(message: admin.messaging.Message, dryRun?: boolean) => Promise<string>}
  */
 // initFirebaseAdmin() only if serviceAccount.private_key is defined
-const send = properties.getMethod('push').serviceAccount?.private_key && initFirebaseAdmin();
+const send = pushProperties.serviceAccount?.private_key && initFirebaseAdmin();
 
 
 function initFirebaseAdmin() {
-    const proxyUrl = properties.getEsupProperty('proxyUrl');
-    const httpAgent = proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined;
+    const httpAgent = pushProperties.proxyUrl ? new HttpsProxyAgent(pushProperties.proxyUrl) : undefined;
     admin.initializeApp({
-        credential: admin.credential.cert(properties.getMethod('push').serviceAccount, httpAgent),
+        credential: admin.credential.cert(pushProperties.serviceAccount, httpAgent),
         httpAgent: httpAgent,
     });
 
@@ -53,16 +56,8 @@ function initFirebaseAdmin() {
     }
 }
 
-function getPushProperties() {
-    return properties.getMethod('push');
-}
-
-function getMaxDevices() {
-    return getPushProperties().max_devices || 1;
-}
-
 function canReceivePushNotifications(device) {
-    return getPushProperties().notification
+    return pushProperties.notification
         && utils.isGcmIdWellFormed(device?.gcm_id)
         && !device.gcm_id_not_registered
         && !device.invalid_gcm_id;
@@ -71,22 +66,17 @@ function canReceivePushNotifications(device) {
 function findPushDevice(user, credential) {
     return getPushDevices(user).find(device =>
         utils.stringTimingSafeEqual(device.token_secret, credential)
-        || (trustGcm_id
+        || (pushProperties.trustGcm_id
             && utils.isGcmIdWellFormed(device.gcm_id)
             && utils.stringTimingSafeEqual(device.gcm_id, credential))
     );
 }
 
-function ensurePushTransports(user) {
-    const allowedTransports = getPushProperties().transports || [];
-    user.push.transports = Array.from(new Set([...(user.push.transports || []), ...allowedTransports]));
-}
-
 function buildAuthMessage(user, req, device) {
     return {
         notification: {
-            title: getPushProperties().title,
-            body: getPushProperties().body,
+            title: pushProperties.title,
+            body: pushProperties.body,
         },
         android: {
             notification: {
@@ -96,7 +86,7 @@ function buildAuthMessage(user, req, device) {
             message: user.push.text,
             text: user.push.text,
             action: 'auth',
-            trustGcm_id: trustGcm_id?.toString(),
+            trustGcm_id: pushProperties.trustGcm_id?.toString(),
             url: getUrl(req),
             uid: user.uid,
             lt: user.push.lt
@@ -112,15 +102,13 @@ async function initIpLocation() {
     ({ lookup } = await import('ip-location-api'));
 }
 
-export const name = "push";
-
 // https://github.com/sanchezzzhak/node-device-detector#user-content-gettersetteroptions-
 const detector = new DeviceDetector({
 });
 
 export async function send_message(user, req, res) {
-    user.push.code = utils.generate_digit_code(properties.getMethod('random_code').code_length);
-    let validity_time = properties.getMethod('push').validity_time * 60 * 1000;
+    user.push.code = utils.generate_digit_code(pushProperties.code_length);
+    let validity_time = pushProperties.validity_time * 60 * 1000;
     validity_time += Date.now();
     user.push.validity_time = validity_time;
     const lt = utils.generate_string_code(30);
@@ -176,12 +164,12 @@ export async function send_message(user, req, res) {
             "message": "notification sent successfully",
         });
     } else {
-        if (!properties.getMethod('push').notification) {
+        if (!pushProperties.notification) {
             logger.debug("Push notification is not activated. See properties/esup.json#methods.push.notification");
         }
         res.send({
             "code": "Ok",
-            "message": "Notification is deactivated." + (properties.getMethod('push').pending ? " Launch Esup Auth app to authenticate." : ""),
+            "message": "Notification is deactivated." + (pushProperties.pending ? " Launch Esup Auth app to authenticate." : ""),
         });
     }
 }
@@ -193,9 +181,9 @@ function getText(req) {
     logger.debug("Client geoip is :" + JSON.stringify(geo));
     const city = geo?.city;
 
-    let text = properties.getMethod('push').text1;
+    let text = pushProperties.text1;
     if (city)
-        text += properties.getMethod('push').text2.replace('$city', city);
+        text += pushProperties.text2.replace('$city', city);
     return text;
 }
 
@@ -233,7 +221,7 @@ export function pending(user, req, res) {
         body.gcm_id = device.gcm_id;
     }
 
-    if (user.push.active && properties.getMethodProperty(req.params.method, 'activate') && ifTokenSecretsMatch(user, req) && Date.now() < user.push.validity_time) {
+    if (user.push.active && pushProperties.activate && ifTokenSecretsMatch(user, req) && Date.now() < user.push.validity_time) {
         res.send({
             "message": user.push.text,
             "text": user.push.text,
@@ -335,7 +323,7 @@ export async function confirm_user_activate(user, req, res) {
     const activation_code = req.params.activation_code || req.body?.activation_code;
     const rawGcmId = req.params.gcm_id || req.body?.gcm_id;
     const gcm_id = utils.isGcmIdWellFormed(rawGcmId) ? rawGcmId : null;
-    if (user.push.activation_code != null && user.push.activation_fail < properties.getMethod('push').nbMaxFails && utils.stringTimingSafeEqual(activation_code, user.push.activation_code) && (gcm_id || properties.getMethod('push').pending)) {
+    if (user.push.activation_code != null && user.push.activation_fail < pushProperties.nbMaxFails && utils.stringTimingSafeEqual(activation_code, user.push.activation_code) && (gcm_id || pushProperties.pending)) {
         let platform = req.params.platform || req.body?.platform;
         let manufacturer = req.params.manufacturer || req.body?.manufacturer;
         let model = req.params.model || req.body?.model;
@@ -354,12 +342,12 @@ export async function confirm_user_activate(user, req, res) {
 
         // token_secret is the per-device shared secret used later to accept,
         // reject, refresh or delete this exact push endpoint.
-        const token_secret = utils.generate_string_code(128);
+        const token_secret = utils.generate_string_code(pushProperties.token_secret_length);
         const devices = getPushDevices(user);
         let device = devices.find(item => gcm_id && utils.stringTimingSafeEqual(item.gcm_id, gcm_id));
         if (!device) {
-            if (devices.length >= getMaxDevices()) {
-                logger.warn(`user ${user.uid} tried to register more than ${getMaxDevices()} push devices`);
+            if (devices.length >= pushProperties.max_devices) {
+                logger.warn(`user ${user.uid} tried to register more than ${pushProperties.max_devices} push devices`);
                 throw new errors.EsupOtpApiError(403, 'Nombre maximum de terminaux push atteint', 'MaxPushDevicesReached');
             }
             devices.push({});
@@ -376,7 +364,6 @@ export async function confirm_user_activate(user, req, res) {
         user.push.activation_code = null;
         user.push.activation_fail = null;
         user.push.timeout = 0;
-        ensurePushTransports(user);
         syncLegacyPushFields(user);
 
         await apiDb.save_user(user);
@@ -384,7 +371,7 @@ export async function confirm_user_activate(user, req, res) {
         const data = {
             "code": "Ok",
             "tokenSecret": token_secret,
-            "hostName": properties.getMethod('push').title,
+            "hostName": pushProperties.title,
         };
         await autoActivateTotpReady(user, res, data);
         await autoActivateEsupnfcReady(user, res, data);
@@ -519,7 +506,7 @@ async function clearUserPush(user, req, res) {
 }
 
 export async function user_deactivate(user, req, res) {
-    if (properties.getMethod('push').notification)
+    if (pushProperties.notification)
         await alert_deactivate(user, req);
     await clearUserPush(user, req, res);
     res.status(200);
