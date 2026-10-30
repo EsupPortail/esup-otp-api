@@ -320,16 +320,12 @@ export function redirectToDeepLink(req, res) {
 }
 
 export async function confirm_user_activate(user, req, res) {
-    const activation_code = req.params.activation_code || req.body?.activation_code;
-    const rawGcmId = req.params.gcm_id || req.body?.gcm_id;
-    const gcm_id = utils.isGcmIdWellFormed(rawGcmId) ? rawGcmId : null;
-    if (user.push.activation_code != null && user.push.activation_fail < pushProperties.nbMaxFails && utils.stringTimingSafeEqual(activation_code, user.push.activation_code) && (gcm_id || pushProperties.pending)) {
-        let platform = req.params.platform || req.body?.platform;
-        let manufacturer = req.params.manufacturer || req.body?.manufacturer;
-        let model = req.params.model || req.body?.model;
+    const gcm_id = utils.isGcmIdWellFormed(req.params.gcm_id) ? req.params.gcm_id : null;
+    if (user.push.activation_code != null && user.push.activation_fail < pushProperties.nbMaxFails && utils.stringTimingSafeEqual(req.params.activation_code, user.push.activation_code) && (gcm_id || pushProperties.pending)) {
+        let { platform, manufacturer, model } = req.params;
 
         // Esup Auth on iOS now sends the commercial name of the device (and no longer its code name)
-        if (manufacturer !== "Apple" || model?.includes(",")) {
+        if (manufacturer !== "Apple" || model.includes(",")) {
             const deviceInfosFromUserAgent = await detector.detectAsync(`${platform} ${manufacturer} ${model}`);
             platform = deviceInfosFromUserAgent.os.name || platform;
             manufacturer = deviceInfosFromUserAgent.device.brand || manufacturer;
@@ -340,27 +336,26 @@ export async function confirm_user_activate(user, req, res) {
             platform = "iOS";
         }
 
-        // token_secret is the per-device shared secret used later to accept,
-        // reject, refresh or delete this exact push endpoint.
-        const token_secret = utils.generate_string_code(pushProperties.token_secret_length);
         const devices = getPushDevices(user);
+        // override device if  alrady exists
         let device = devices.find(item => gcm_id && utils.stringTimingSafeEqual(item.gcm_id, gcm_id));
         if (!device) {
             if (devices.length >= pushProperties.max_devices) {
                 logger.warn(`user ${user.uid} tried to register more than ${pushProperties.max_devices} push devices`);
                 throw new errors.EsupOtpApiError(403, 'Nombre maximum de terminaux push atteint', 'MaxPushDevicesReached');
             }
-            devices.push({});
-            device = devices[devices.length - 1];
+            device = {};
+            devices.push(device);
         }
 
+        const token_secret = utils.generate_string_code(pushProperties.token_secret_length);
+        device.token_secret = token_secret;
         device.platform = platform || "AndroidDev";
         device.gcm_id = gcm_id;
         device.gcm_id_not_registered = false;
         device.invalid_gcm_id = !Boolean(gcm_id);
         device.manufacturer = manufacturer || "DevCorp";
         device.model = model || "DevDevice";
-        device.token_secret = token_secret;
         user.push.activation_code = null;
         user.push.activation_fail = null;
         user.push.timeout = 0;
