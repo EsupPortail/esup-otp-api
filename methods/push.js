@@ -47,9 +47,11 @@ function initFirebaseAdmin() {
 
     logger.info("firebase-admin initialized");
 
-    initIpLocation()
-        .then(() => logger.info("ip-location-api initialized"))
-        .catch(err => logger.error(err));
+    if (!admin.mock) {
+        initIpLocation()
+            .then(() => logger.info("ip-location-api initialized"))
+            .catch(err => logger.error(err));
+    }
 
     return function sendWithFirebaseAdmin(message, dryRun) {
         return admin.messaging().send(message, dryRun);
@@ -129,6 +131,7 @@ export async function send_message(user, req, res) {
 
     const devices = getPushDevices(user).filter(canReceivePushNotifications);
     logger.debug(`push send_message: ${devices.length} device(s) can receive notifications for ${user.uid}`);
+
 
     if (devices.length) {
         // One authentication request is broadcast to every registered endpoint.
@@ -344,8 +347,8 @@ export async function confirm_user_activate(user, req, res) {
                 logger.warn(`user ${user.uid} tried to register more than ${pushProperties.max_devices} push devices`);
                 throw new errors.EsupOtpApiError(403, 'Nombre maximum de terminaux push atteint', 'MaxPushDevicesReached');
             }
-            device = {};
-            devices.push(device);
+            devices.push({});
+            device = devices.at(-1);
         }
 
         const token_secret = utils.generate_string_code(pushProperties.token_secret_length);

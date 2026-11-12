@@ -290,25 +290,9 @@ await test('Esup otp api', async (t) => {
         const auth = { password: config.api_password };
         properties.setMethodProperty('push', 'max_devices', 2);
 
-        async function addMobile(gcmId, model, expectedStatus = 200) {
-            const activation = await testUtils.standardActivate(uid, 'push', auth).expect(200);
-            return testUtils.request(
-                testUtils.post,
-                `/protected/users/${uid}/methods/push/activate/${activation.body.activationCode}`,
-                auth
-            )
-                .send({
-                    gcm_id: gcmId,
-                    platform: 'iOS',
-                    manufacturer: 'Apple',
-                    model,
-                })
-                .expect(expectedStatus);
-        }
-
-        const first = await addMobile('fcm-mobile-1', 'iPhone 12 mini');
-        await addMobile('fcm-mobile-2', 'iPhone 13');
-        await addMobile('fcm-mobile-3', 'iPhone 14', 403);
+        const first = await testUtils.addMobile(uid, 'fcm-mobile-1', 'iPhone 12 mini', 200, auth);
+        await testUtils.addMobile(uid, 'fcm-mobile-2', 'iPhone 13', 200, auth);
+        await testUtils.addMobile(uid, 'fcm-mobile-3', 'iPhone 14', 403, auth);
 
         await testUtils.send_message(uid, 'push', 'push', { uid, secret: config.users_secret }).expect(200);
 

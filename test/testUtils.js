@@ -328,6 +328,16 @@ export function send_message(uid, method, transport, /** @type {hashAuthenticati
     return request(post, `/users/${uid}/methods/${method}/transports/${transport}`, auth);
 }
 
+export async function addMobile(uid, gcmId, model, expectedStatus, /** @type {api_passwordAuthentication} */ auth) {
+    const activation = await standardActivate(uid, 'push', auth).expect(200);
+    return confirm_activate_push(uid, activation.body.activationCode, gcmId, 'iOS', 'Apple', model, auth)
+        .expect(expectedStatus);
+}
+
+export function confirm_activate_push(uid, activationCode, gcm_id, platform, manufacturer, model) {
+    return request(post, `/users/${uid}/methods/push/activate/${activationCode}/${gcm_id}/${platform}/${manufacturer}/${model}`)
+}
+
 export function setDisplayName(uid, displayName, /** @type {api_passwordAuthentication} */ auth) {
     return request(put, `/protected/users/${uid}`, auth)
         .send({ displayName: displayName })
