@@ -117,7 +117,7 @@ const config = {
             "text1": "Demande de connexion à votre compte",
             "text2": " à proximité de $city",
             "nbMaxFails": 3,
-            "max_devices": 1,
+            "allow_multiple_devices": false,
             "transports": ["push"]
         },
         "esupnfc": {
@@ -286,13 +286,43 @@ await test('Esup otp api', async (t) => {
             });
     });
 
+    await t.test('push dont support multiple mobile devices', async (t) => {
+        const auth = { password: config.api_password };
+        properties.setMethodProperty('push', 'allow_multiple_devices', false);
+
+        const first = await testUtils.addMobile(uid, 'fcm-mobile-1', 'iPhone 12 mini', 200, auth);
+        await testUtils.addMobile(uid, 'fcm-mobile-2', 'iPhone 13', 401, auth);
+
+        await testUtils.send_message(uid, 'push', 'push', { uid, secret: config.users_secret }).expect(200);
+
+        t.assert.deepEqual(testUtils.getSentNotifications().map(message => message.token), ['fcm-mobile-1']);
+        t.assert.ok(testUtils.getSentNotifications().every(message => message.notification && message.data?.action === 'auth'));
+
+        const userInfo = await testUtils.get_user_infos(uid, auth).expect(200);
+        t.assert.equal(userInfo.body.user.methods.push.devices.length, 1);
+        t.assert.deepEqual(
+            userInfo.body.user.methods.push.devices.map(device => device.model),
+            ['iPhone 12 mini']
+        );
+
+        await testUtils.request(
+            testUtils.del,
+            `/protected/users/${uid}/methods/push/auth/${userInfo.body.user.methods.push.devices[0].id}`,
+            auth
+        ).expect(200);
+        const afterDelete = await testUtils.get_user_infos(uid, auth).expect(200);
+        t.assert.equal(afterDelete.body.user.methods.push.devices.length, 0);
+        t.assert.ok(!afterDelete.body.user.methods.push.active);
+
+        await testUtils.request(testUtils.get, `/users/${uid}/methods/push/${first.body.tokenSecret}`).expect(200);
+    });
+
     await t.test('push supports multiple mobile devices', async (t) => {
         const auth = { password: config.api_password };
-        properties.setMethodProperty('push', 'max_devices', 2);
+        properties.setMethodProperty('push', 'allow_multiple_devices', true);
 
         const first = await testUtils.addMobile(uid, 'fcm-mobile-1', 'iPhone 12 mini', 200, auth);
         await testUtils.addMobile(uid, 'fcm-mobile-2', 'iPhone 13', 200, auth);
-        await testUtils.addMobile(uid, 'fcm-mobile-3', 'iPhone 14', 403, auth);
 
         await testUtils.send_message(uid, 'push', 'push', { uid, secret: config.users_secret }).expect(200);
 
@@ -321,7 +351,6 @@ await test('Esup otp api', async (t) => {
         const afterDeactivate = await testUtils.get_user_infos(uid, auth).expect(200);
         t.assert.equal(afterDeactivate.body.user.methods.push.devices.length, 0);
         t.assert.ok(!afterDeactivate.body.user.methods.push.active);
-        properties.setMethodProperty('push', 'max_devices', config.methods.push.max_devices);
     });
 
     await t.test('test random_code', async (t) => {

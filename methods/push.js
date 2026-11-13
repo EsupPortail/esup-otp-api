@@ -6,8 +6,6 @@ import * as utils from '../services/utils.js';
 import * as fileUtils from '../services/fileUtils.js';
 import * as errors from '../services/errors.js';
 import { apiDb } from '../controllers/api.js';
-import { getPushDevices, syncLegacyPushFields } from '../services/pushDevices.js';
-
 
 import { logger, auditLogger } from '../services/logger.js';
 import admin from "firebase-admin";
@@ -27,7 +25,6 @@ import { autoActivateEsupnfcReady } from './esupnfc.js';
 
 const { api_url } = properties.getEsup();
 const pushProperties = properties.getMethod('push');
-pushProperties.max_devices ||= 1;
 pushProperties.code_length ||= 6;
 pushProperties.token_secret_length ||= 128;
 
@@ -66,7 +63,7 @@ function canReceivePushNotifications(device) {
 }
 
 function findPushDevice(user, credential) {
-    return getPushDevices(user).find(device =>
+    return user.push.devices.find(device =>
         utils.stringTimingSafeEqual(device.token_secret, credential)
         || (pushProperties.trustGcm_id
             && utils.isGcmIdWellFormed(device.gcm_id)
@@ -129,7 +126,7 @@ export async function send_message(user, req, res) {
         dryRun = true;
     }
 
-    const devices = getPushDevices(user).filter(canReceivePushNotifications);
+    const devices = user.push.devices.filter(canReceivePushNotifications);
     logger.debug(`push send_message: ${devices.length} device(s) can receive notifications for ${user.uid}`);
 
 
@@ -157,7 +154,6 @@ export async function send_message(user, req, res) {
         response = responses.some(Boolean);
     }
 
-    syncLegacyPushFields(user);
     await apiDb.save_user(user);
 
     if (response) {
@@ -324,7 +320,7 @@ export function redirectToDeepLink(req, res) {
 
 export async function confirm_user_activate(user, req, res) {
     const gcm_id = utils.isGcmIdWellFormed(req.params.gcm_id) ? req.params.gcm_id : null;
-    if (user.push.activation_code != null && user.push.activation_fail < pushProperties.nbMaxFails && utils.stringTimingSafeEqual(req.params.activation_code, user.push.activation_code) && (gcm_id || pushProperties.pending)) {
+    if (user.push.activation_code != null && user.push.activation_fail < pushProperties.nbMaxFails && (pushProperties.allow_multiple_devices || !user.push.active) && utils.stringTimingSafeEqual(req.params.activation_code, user.push.activation_code) && (gcm_id || pushProperties.pending)) {
         let { platform, manufacturer, model } = req.params;
 
         // Esup Auth on iOS now sends the commercial name of the device (and no longer its code name)
@@ -339,36 +335,33 @@ export async function confirm_user_activate(user, req, res) {
             platform = "iOS";
         }
 
-        const devices = getPushDevices(user);
         // override device if  alrady exists
-        let device = devices.find(item => gcm_id && utils.stringTimingSafeEqual(item.gcm_id, gcm_id));
-        if (!device) {
-            if (devices.length >= pushProperties.max_devices) {
-                logger.warn(`user ${user.uid} tried to register more than ${pushProperties.max_devices} push devices`);
-                throw new errors.EsupOtpApiError(403, 'Nombre maximum de terminaux push atteint', 'MaxPushDevicesReached');
-            }
-            devices.push({});
-            device = devices.at(-1);
+        const old_device = gcm_id && user.push.devices.findIndex(device => device.gcm_id == gcm_id);
+        if (gcm_id && old_device != -1) {
+            user.push.devices.splice(old_device, 1);
         }
 
-        const token_secret = utils.generate_string_code(pushProperties.token_secret_length);
-        device.token_secret = token_secret;
-        device.platform = platform || "AndroidDev";
-        device.gcm_id = gcm_id;
-        device.gcm_id_not_registered = false;
-        device.invalid_gcm_id = !Boolean(gcm_id);
-        device.manufacturer = manufacturer || "DevCorp";
-        device.model = model || "DevDevice";
+        const device = {
+            token_secret: utils.generate_string_code(pushProperties.token_secret_length),
+            platform: platform || "AndroidDev",
+            gcm_id: gcm_id,
+            gcm_id_not_registered: false,
+            invalid_gcm_id: !Boolean(gcm_id),
+            manufacturer: manufacturer || "DevCorp",
+            model: model || "DevDevice",
+        }
+
+        user.push.devices.push(device)
+        user.push.active = true;
         user.push.activation_code = null;
         user.push.activation_fail = null;
         user.push.timeout = 0;
-        syncLegacyPushFields(user);
 
         await apiDb.save_user(user);
         sockets.emitManager(req, 'userPushActivate', { uid: user.uid });
         const data = {
             "code": "Ok",
-            "tokenSecret": token_secret,
+            "tokenSecret": device.token_secret,
             "hostName": pushProperties.title,
         };
         await autoActivateTotpReady(user, res, data);
@@ -398,7 +391,6 @@ export async function refresh_user_gcm_id(user, req, res) {
         device.gcm_id = req.params.gcm_id_refreshed;
         device.gcm_id_not_registered = false;
         device.invalid_gcm_id = false;
-        syncLegacyPushFields(user);
         await apiDb.save_user(user);
         res.send({
             "code": "Ok",
@@ -514,7 +506,7 @@ export async function user_deactivate(user, req, res) {
 }
 
 async function alert_deactivate(user, req) {
-    const devices = getPushDevices(user).filter(canReceivePushNotifications);
+    const devices = user.push.devices.filter(canReceivePushNotifications);
     if (!devices.length) {
         return;
     }
@@ -554,12 +546,13 @@ export async function user_desync(user, req, res) {
     if (user.push.active && ifTokenSecretsMatch(user, req)) {
         // A desync request comes from one endpoint, so only that endpoint is
         // removed. Other phones must keep working.
-        const remainingDevices = getPushDevices(user).filter(device =>
+        const remainingDevices = user.push.devices.filter(device =>
             !utils.stringTimingSafeEqual(device.token_secret, req.params.tokenSecret)
             && !utils.stringTimingSafeEqual(device.gcm_id, req.params.tokenSecret)
         );
+
+        user.push.active = Boolean(remainingDevices.length);
         user.push.devices = remainingDevices;
-        syncLegacyPushFields(user);
 
         await Promise.all([
             apiDb.save_user(user),
@@ -574,16 +567,15 @@ export async function user_desync(user, req, res) {
 
 export async function delete_method_special(user, req, res) {
     const deviceId = req.params.authenticator_id;
-    const devices = getPushDevices(user);
-    // The manager receives only a hash of token_secret, never the secret itself.
-    const device = devices.find(item => item.token_secret && utils.stringTimingSafeEqual(utils.hash(item.token_secret), deviceId));
 
-    if (!device) {
+    const device = user.push.devices.findIndex(device => device._id.toString() === deviceId);
+
+    if (device == -1) {
         throw new errors.InvalidCredentialsError();
     }
 
-    user.push.devices = devices.filter(item => item !== device);
-    syncLegacyPushFields(user);
+    user.push.devices.splice(device, 1);
+    user.push.active = Boolean(user.push.devices.length);
 
     await apiDb.save_user(user);
     sockets.emitManager(req, 'userPushDeactivate', { uid: user.uid });

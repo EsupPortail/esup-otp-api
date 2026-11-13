@@ -3,7 +3,6 @@ import { isMultiTenantContext, currentTenantMongodbFilter } from '../../services
 import * as properties from '../../properties/properties.js';
 import * as fileUtils from '../../services/fileUtils.js';
 import * as utils from '../../services/utils.js';
-import { getPushDevices, syncLegacyPushFields } from '../../services/pushDevices.js';
 import { UserNotFoundError } from '../../services/errors.js';
 import * as mongoose from 'mongoose';
 import UserPreferencesSchema from './userPreferencesSchema.js';
@@ -220,8 +219,18 @@ async function update_active_methods(user) {
         userMethod.active = userMethod.internally_activated && properties.getTransports(random_code).some(transport => user.userDb.getTransport(transport));
     }
 
-    getPushDevices(user);
-    syncLegacyPushFields(user);
+    if (user.push.token_secret) {
+        user.push.devices[0] = {
+            ...user.push.device,
+            token_secret: user.push.token_secret,
+            gcm_id_not_registered: user.push.gcm_id_not_registered,
+            invalid_gcm_id: user.push.invalid_gcm_id,
+        };
+        user.push.device = null;
+        user.push.token_secret = null;
+        user.push.gcm_id_not_registered = null;
+        user.push.invalid_gcm_id = null;
+    }
 
     user.hasEnabledMethod = properties.listActivatedMethods().some(method => user[method]?.active);
 
@@ -235,16 +244,13 @@ async function update_active_methods(user) {
 }
 
 function parsePushDevice(device) {
-    return {
-        id: device.token_secret ? utils.hash(device.token_secret) : null,
+    return device ? {
+        id: device._id.toString(),
         platform: device.platform,
         manufacturer: device.manufacturer,
         model: device.model,
-        canReceiveNotifications: properties.getMethod('push').notification
-            && utils.isGcmIdWellFormed(device.gcm_id)
-            && !device.gcm_id_not_registered
-            && !device.invalid_gcm_id,
-    };
+        canReceiveNotifications: utils.canDeviceReceiveNotifications(device),
+    } : {};
 }
 
 async function find_userDb(uid) {
@@ -324,26 +330,21 @@ export function parse_user(req, user) {
     //}
     // parsed_user.matrix.active = user.matrix.active;
     if (properties.getMethod('push')?.activate) {
-        const pushDevices = getPushDevices(user);
-        const parsedPushDevices = pushDevices.map(parsePushDevice);
-        // The old response shape exposes push.device. Keep it representative,
-        // while new clients can display the complete push.devices array.
-        const legacyPushDevice = parsedPushDevices[0] || {};
-
-        if (pushDevices.length > 0) parsed_user.waitingFor = true;
+        if (user.push.active) parsed_user.waitingFor = true;
         parsed_user.push = {
             device: {
-                ...legacyPushDevice,
+                ...parsePushDevice(user.push.devices[0]),
+                canReceiveNotifications: utils.canReceiveNotifications(user),
                 activationCode: {},
                 qrCode: {},
                 api_url: {}
             },
-            devices: parsedPushDevices,
+            devices: user.push.devices.map(parsePushDevice),
             activationCode: '',
             api_url: '',
             qrCode: '',
-            active: pushDevices.length > 0,
-            max_devices: properties.getMethod('push').max_devices,
+            active: user.push.active,
+            allow_multiple_devices: properties.getMethod('push').allow_multiple_devices,
             transports: available_transports(user.push.transports, "push")
         };
     }
@@ -518,8 +519,14 @@ export async function stats() {
                 ],
                 methods: [{ $group: { _id: null, ...methodGroupFields } }],
                 pushPlatforms: [
+                    // if (user.push.active)
                     { $match: { "push.active": true } },
-                    { $group: { _id: "$push.device.platform", count: { $sum: 1 } } }
+                    // const devices = user.push.devices || [user.push.device];
+                    { $set: { devices: { $ifNull: ["$push.devices", ["$push.device"]] } } },
+                    // flatmap devices
+                    { $unwind: "$devices" },
+                    // count by platform
+                    { $group: { _id: "$devices.platform", count: { $sum: 1 } } }
                 ]
             }
         }
