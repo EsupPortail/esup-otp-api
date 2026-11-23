@@ -71,29 +71,6 @@ function findPushDevice(user, credential) {
     );
 }
 
-function buildAuthMessage(user, req, device) {
-    return {
-        notification: {
-            title: pushProperties.title,
-            body: pushProperties.body,
-        },
-        android: {
-            notification: {
-            }
-        },
-        data: {
-            message: user.push.text,
-            text: user.push.text,
-            action: 'auth',
-            trustGcm_id: pushProperties.trustGcm_id?.toString(),
-            url: getUrl(req),
-            uid: user.uid,
-            lt: user.push.lt
-        },
-        token: device.gcm_id
-    };
-}
-
 async function initIpLocation() {
     process.env.ILA_FIELDS = "city";
     process.env.ILA_LANGUAGE = "fr";
@@ -131,12 +108,37 @@ export async function send_message(user, req, res) {
 
 
     if (devices.length) {
+        const api_url = getUrl(req);
         // One authentication request is broadcast to every registered endpoint.
         // The login flow only needs one successful response to unlock the CAS
         // session, but failed tokens are marked so they stop being retried.
         const responses = await Promise.all(devices.map(async device => {
+            /**
+             * @type {admin.messaging.TokenMessage}
+             */
+            const content = {
+                notification: {
+                    title: pushProperties.title,
+                    body: pushProperties.body,
+                },
+                android: {
+                    notification: {
+                    }
+                },
+                data: {
+                    message: user.push.text,
+                    text: user.push.text,
+                    action: 'auth',
+                    trustGcm_id: pushProperties.trustGcm_id?.toString(),
+                    url: api_url,
+                    uid: user.uid,
+                    lt: user.push.lt
+                },
+                token: device.gcm_id
+            };
+
             try {
-                return await send?.(buildAuthMessage(user, req, device), dryRun);
+                return await send(content, dryRun);
             } catch (err) {
                 if (err.code == "messaging/registration-token-not-registered") {
                     logger.info(`user ${user.uid} gcm_id not registered (${troncateGcmId(device.gcm_id)})`);
