@@ -56,10 +56,7 @@ function initFirebaseAdmin() {
 }
 
 function canReceivePushNotifications(device) {
-    return pushProperties.notification
-        && utils.isGcmIdWellFormed(device?.gcm_id)
-        && !device.gcm_id_not_registered
-        && !device.invalid_gcm_id;
+    return pushProperties.notification && utils.isDeviceGcmIdValidAndRegistered(device);
 }
 
 function findPushDevice(user, credential) {

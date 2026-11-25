@@ -249,7 +249,7 @@ function parsePushDevice(device) {
         platform: device.platform,
         manufacturer: device.manufacturer,
         model: device.model,
-        canReceiveNotifications: utils.canDeviceReceiveNotifications(device),
+        canReceiveNotifications: properties.getMethod('push').notification && utils.isDeviceGcmIdValidAndRegistered(device),
     } : {};
 }
 
@@ -334,7 +334,6 @@ export function parse_user(req, user) {
         parsed_user.push = {
             device: {
                 ...parsePushDevice(user.push.devices[0]),
-                canReceiveNotifications: utils.canReceiveNotifications(user),
                 activationCode: {},
                 qrCode: {},
                 api_url: {}

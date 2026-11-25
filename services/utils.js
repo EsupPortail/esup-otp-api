@@ -124,19 +124,11 @@ export function isGcmIdWellFormed(gcm_id) {
 }
 
 export function isGcmIdValidAndRegistered(user) {
-    return user.push.devices.some(device => isGcmIdWellFormed(device.gcm_id) && !device.gcm_id_not_registered && !device.invalid_gcm_id);
-}
-
-export function canReceiveNotifications(user) {
-    return properties.getMethod('push').notification && isGcmIdValidAndRegistered(user);
+    return user.push.devices.some(isDeviceGcmIdValidAndRegistered);
 }
 
 export function isDeviceGcmIdValidAndRegistered(device) {
     return isGcmIdWellFormed(device.gcm_id) && !device.gcm_id_not_registered && !device.invalid_gcm_id;
-}
-
-export function canDeviceReceiveNotifications(device) {
-    return properties.getMethod('push').notification && isDeviceGcmIdValidAndRegistered(device);
 }
 
 export function generate_u8array_code(nonce_length) {
