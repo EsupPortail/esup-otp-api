@@ -477,10 +477,6 @@ async function clearUserPush(user, req, res) {
     user.push.active = false;
     user.push.gcm_id_not_registered = false;
     user.push.invalid_gcm_id = false;
-    user.push.device.platform = null;
-    user.push.device.gcm_id = null;
-    user.push.device.manufacturer = null;
-    user.push.device.model = null;
     user.push.activation_code = null;
     user.push.activation_fail = null;
     user.push.token_secret = null;
