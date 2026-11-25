@@ -262,7 +262,9 @@ export async function get_user_infos(req, res) {
     const transports = {
         sms: utils.cover_sms(user.userDb.getSms()),
         mail: utils.cover_mail(user.userDb.getMail()),
-        push: user.push.device.manufacturer + ' ' + user.push.device.model,
+        push: user.push.devices
+            .map(device => device.manufacturer + ' ' + device.model)
+            .join(", "),
     }
 
     res.status(200);
