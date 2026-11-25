@@ -59,12 +59,12 @@ function canReceivePushNotifications(device) {
     return pushProperties.notification && utils.isDeviceGcmIdValidAndRegistered(device);
 }
 
-function findPushDevice(user, credential) {
+function findPushDeviceByTokenSecret(user, token_secret) {
     return user.push.devices.find(device =>
-        utils.stringTimingSafeEqual(device.token_secret, credential)
+        utils.stringTimingSafeEqual(device.token_secret, token_secret)
         || (pushProperties.trustGcm_id
             && utils.isGcmIdWellFormed(device.gcm_id)
-            && utils.stringTimingSafeEqual(device.gcm_id, credential))
+            && utils.stringTimingSafeEqual(device.gcm_id, token_secret))
     );
 }
 
@@ -203,32 +203,10 @@ export async function verify_code(user, req, code) {
     }
 }
 
-function ifTokenSecretsMatch(user, req) {
-    return Boolean(findPushDevice(user, req.params.tokenSecret));
-}
-
 export function pending(user, req, res) {
-    const device = findPushDevice(user, req.params.tokenSecret);
-    const bad_GCM_ID = !canReceivePushNotifications(device);
-    const body = {
-        code: "Ok",
-        bad_GCM_ID: bad_GCM_ID,
-    }
+    const device = user.push.active && findPushDeviceByTokenSecret(user, req.params.tokenSecret);
 
-    if (bad_GCM_ID && device?.gcm_id) {
-        body.gcm_id = device.gcm_id;
-    }
-
-    if (user.push.active && pushProperties.activate && ifTokenSecretsMatch(user, req) && Date.now() < user.push.validity_time) {
-        res.send({
-            "message": user.push.text,
-            "text": user.push.text,
-            "action": 'auth',
-            "lt": user.push.lt,
-            ...body
-        });
-    }
-    else if (!user.push.active || !device) {
+    if (!device) {
         res.send({
             "code": "Ok",
             "message": "Les notifications push ont été désactivées pour votre compte",
@@ -236,7 +214,26 @@ export function pending(user, req, res) {
             "action": 'desync'
         });
     }
-    else {
+
+    const bad_GCM_ID = !utils.isGcmIdValidAndRegistered(device);
+    const body = {
+        code: "Ok",
+        bad_GCM_ID: bad_GCM_ID,
+    }
+
+    if (bad_GCM_ID && device.gcm_id) {
+        body.gcm_id = device.gcm_id;
+    }
+
+    if (user.push.active && pushProperties.activate && Date.now() < user.push.validity_time) {
+        res.send({
+            "message": user.push.text,
+            "text": user.push.text,
+            "action": 'auth',
+            "lt": user.push.lt,
+            ...body
+        });
+    } else {
         res.send(body);
     }
 }
@@ -334,7 +331,7 @@ export async function confirm_user_activate(user, req, res) {
             platform = "iOS";
         }
 
-        // override device if  alrady exists
+        // override device if already exists
         const old_device = gcm_id && user.push.devices.findIndex(device => device.gcm_id == gcm_id);
         if (gcm_id && old_device != -1) {
             user.push.devices.splice(old_device, 1);
@@ -383,7 +380,7 @@ function troncateGcmId(gcmId) {
 
 // refresh gcm_id when it is regenerated
 export async function refresh_user_gcm_id(user, req, res) {
-    const device = findPushDevice(user, req.params.tokenSecret);
+    const device = findPushDeviceByTokenSecret(user, req.params.tokenSecret);
     const old_gcm_id = device?.gcm_id;
     if (device && (!utils.isGcmIdWellFormed(old_gcm_id) || utils.stringTimingSafeEqual(req.params.gcm_id, old_gcm_id))) {
         logger.debug("refresh old gcm_id : " + old_gcm_id + " with " + req.params.gcm_id_refreshed);
@@ -464,7 +461,7 @@ function checkTokenSecretAndLoginTicket(methodName, user, req, res) {
 }
 
 export function checkTokenSecret(methodName, user, req, res) {
-    const device = findPushDevice(user, req.params.tokenSecret);
+    const device = findPushDeviceByTokenSecret(user, req.params.tokenSecret);
     logger.debug(methodName + " ? push device found = " + Boolean(device));
     if (device) {
         return device.token_secret;
@@ -542,16 +539,12 @@ async function alert_deactivate(user, req) {
 
 export async function user_desync(user, req, res) {
     logger.debug(fileUtils.getFileNameFromUrl(import.meta.url) + ' user_desync: ' + user.uid);
-    if (user.push.active && ifTokenSecretsMatch(user, req)) {
-        // A desync request comes from one endpoint, so only that endpoint is
-        // removed. Other phones must keep working.
-        const remainingDevices = user.push.devices.filter(device =>
-            !utils.stringTimingSafeEqual(device.token_secret, req.params.tokenSecret)
-            && !utils.stringTimingSafeEqual(device.gcm_id, req.params.tokenSecret)
-        );
+    const device = findPushDeviceByTokenSecret(user, req.params.tokenSecret);
+    if (user.push.active && device) {
+        const index = user.push.devices.indexOf(device);
+        removeDevice(user, index);
 
-        user.push.active = Boolean(remainingDevices.length);
-        user.push.devices = remainingDevices;
+        user.push.active = Boolean(user.push.devices.length);
 
         await Promise.all([
             apiDb.save_user(user),
@@ -567,14 +560,8 @@ export async function user_desync(user, req, res) {
 export async function delete_method_special(user, req, res) {
     const deviceId = req.params.authenticator_id;
 
-    const device = user.push.devices.findIndex(device => device._id.toString() === deviceId);
-
-    if (device == -1) {
-        throw new errors.InvalidCredentialsError();
-    }
-
-    user.push.devices.splice(device, 1);
-    user.push.active = Boolean(user.push.devices.length);
+    const index = user.push.devices.findIndex(device => device._id.toString() === deviceId);
+    removeDevice(user, index);
 
     await apiDb.save_user(user);
     sockets.emitManager(req, 'userPushDeactivate', { uid: user.uid });
@@ -583,4 +570,13 @@ export async function delete_method_special(user, req, res) {
     res.send({
         "code": "Ok",
     });
+}
+
+function removeDevice(user, index) {
+    if (index == -1) {
+        throw new errors.InvalidCredentialsError();
+    }
+
+    user.push.devices.splice(index, 1);
+    user.push.active = Boolean(user.push.devices.length);
 }
