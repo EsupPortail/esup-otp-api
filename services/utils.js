@@ -123,10 +123,6 @@ export function isGcmIdWellFormed(gcm_id) {
     return gcm_id && gcm_id != "undefined";
 }
 
-export function isGcmIdValidAndRegistered(user) {
-    return user.push.devices.some(isDeviceGcmIdValidAndRegistered);
-}
-
 export function isDeviceGcmIdValidAndRegistered(device) {
     return isGcmIdWellFormed(device.gcm_id) && !device.gcm_id_not_registered && !device.invalid_gcm_id;
 }

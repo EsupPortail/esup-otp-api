@@ -216,7 +216,7 @@ export function pending(user, req, res) {
         return;
     }
 
-    const bad_GCM_ID = !utils.isGcmIdValidAndRegistered(device);
+    const bad_GCM_ID = !utils.isDeviceGcmIdValidAndRegistered(device);
     const body = {
         code: "Ok",
         bad_GCM_ID: bad_GCM_ID,
