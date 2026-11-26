@@ -489,8 +489,7 @@ async function clearUserPush(user, req, res) {
 }
 
 export async function user_deactivate(user, req, res) {
-    if (pushProperties.notification)
-        await alert_deactivate(user, req);
+    await Promise.all(user.push.devices.map(device => alert_deactivate_device(user, device, req)))
     await clearUserPush(user, req, res);
     res.status(200);
     res.send({
@@ -498,40 +497,37 @@ export async function user_deactivate(user, req, res) {
     });
 }
 
-async function alert_deactivate(user, req) {
-    const devices = user.push.devices.filter(canReceivePushNotifications);
-    if (!devices.length) {
+async function alert_deactivate_device(user, device, req) {
+    if (!canReceivePushNotifications(device)) {
         return;
     }
-
-    const data = {
-        message: "Les notifications push ont été désactivées pour votre compte",
-        text: "Les notifications push ont été désactivées pour votre compte",
-        action: 'desync',
-        url: getUrl(req),
-        uid: user.uid,
+    /**
+     * @type {admin.messaging.TokenMessage}
+     */
+    const content = {
+        notification: {
+            title: "Esup Auth",
+            body: "Les notifications push ont été désactivées pour votre compte",
+        },
+        android: {
+            notification: {
+            }
+        },
+        data: {
+            message: "Les notifications push ont été désactivées pour votre compte",
+            text: "Les notifications push ont été désactivées pour votre compte",
+            action: 'desync',
+            url: getUrl(req),
+            uid: user.uid,
+        },
+        token: device.gcm_id
     };
 
-    await Promise.all(devices.map(async device => {
-        const content = {
-            notification: {
-                title: "Esup Auth",
-                body: data.message,
-            },
-            android: {
-                notification: {
-                }
-            },
-            data,
-            token: device.gcm_id
-        };
-
-        try {
-            await send(content);
-        } catch (err) {
-            logger.info(`Problem to send a notification to ${user.uid} for deactivate push: ${err}`);
-        }
-    }));
+    try {
+        await send(content);
+    } catch (err) {
+        logger.info(`Problem to send a notification to ${user.uid} for deactivate push device: ${err}`);
+    }
 }
 
 export async function user_desync(user, req, res) {
@@ -556,9 +552,9 @@ export async function user_desync(user, req, res) {
 
 export async function delete_method_special(user, req, res) {
     const deviceId = req.params.authenticator_id;
-
     const index = user.push.devices.findIndex(device => device._id.toString() === deviceId);
-    removeDevice(user, index);
+    const deleted = removeDevice(user, index);
+    alert_deactivate_device(user, deleted, req);
 
     await apiDb.save_user(user);
     sockets.emitManager(req, 'userPushDeactivate', { uid: user.uid });
@@ -574,6 +570,7 @@ function removeDevice(user, index) {
         throw new errors.InvalidCredentialsError();
     }
 
-    user.push.devices.splice(index, 1);
+    const deleted = user.push.devices.splice(index, 1)[0];
     user.push.active = Boolean(user.push.devices.length);
+    return deleted;
 }
