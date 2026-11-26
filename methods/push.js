@@ -204,7 +204,7 @@ export async function verify_code(user, req, code) {
 }
 
 export function pending(user, req, res) {
-    const device = user.push.active && findPushDeviceByTokenSecret(user, req.params.tokenSecret);
+    const device = findPushDeviceByTokenSecret(user, req.params.tokenSecret);
 
     if (!device) {
         res.send({
@@ -225,7 +225,7 @@ export function pending(user, req, res) {
         body.gcm_id = device.gcm_id;
     }
 
-    if (user.push.active && pushProperties.activate && Date.now() < user.push.validity_time) {
+    if (pushProperties.activate && Date.now() < user.push.validity_time) {
         res.send({
             "message": user.push.text,
             "text": user.push.text,
@@ -532,7 +532,7 @@ async function alert_deactivate_device(user, device, req) {
 export async function user_desync(user, req, res) {
     logger.debug(fileUtils.getFileNameFromUrl(import.meta.url) + ' user_desync: ' + user.uid);
     const device = findPushDeviceByTokenSecret(user, req.params.tokenSecret);
-    if (user.push.active && device) {
+    if (device) {
         const index = user.push.devices.indexOf(device);
         removeDevice(user, index);
 
