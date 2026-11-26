@@ -343,7 +343,6 @@ export function parse_user(req, user) {
             api_url: '',
             qrCode: '',
             active: user.push.active,
-            allow_multiple_devices: properties.getMethod('push').allow_multiple_devices,
             transports: available_transports(user.push.transports, "push")
         };
     }
