@@ -19,9 +19,9 @@ sudo service mongod start
 ### Installation
 - git clone https://github.com/EsupPortail/esup-otp-api.git
 - npm install
-- change the fields values in properties/esup.json to your installation, some explanations are in #how_to attributes
+- change the fields values in properties/esup.json to your installation, some explanations are in #how_to attributes and [CONFIGURATION.md](CONFIGURATION.md)
 - in properties/esup.json, hostname of smtp server needs to be set to work
-- npm start
+- node run
 
 esup-otp-api runs in http, if you want a secure mode you will need a reverse proxy.
 
