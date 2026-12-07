@@ -682,9 +682,6 @@ function add_html_template() {
             sms: _("Receive a code by SMS on %TRANSPORT%"),
             mail: _("Receive a code by mail on %TRANSPORT%"),
         } },
-        passcode_grid: { label: {
-            '': _("Enter the code shown on your code grid"),
-        } },
         passcode_grid: {
             label: {
                 '': _("Enter the code shown on your code grid"),
