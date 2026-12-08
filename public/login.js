@@ -430,7 +430,7 @@ function add_html_template() {
 
         ifElt(querySelector("#back_to_choices"), elt => elt.classList.toggle('d-none', querySelectorAll("#methodChoices > li").length <= 1));
 
-        ifElt(querySelector("#retry"), elt => elt.classList.toggle('d-none', !(chosen.transport || chosen.opts.retryText)));
+        ifElt(querySelector("#retry"), elt => elt.classList.toggle('d-none', chosen.opts.hide_retry === true || !(chosen.transport || chosen.opts.retryText)));
         const retryElement = querySelector("#retry a");
         retryElement.text = chosen.opts.retryText || _("Receive a new code");
         onclick(retryElement, async () => { clear_errors(); await display_method(params, chosen, {}) });
@@ -682,9 +682,13 @@ function add_html_template() {
             sms: _("Receive a code by SMS on %TRANSPORT%"),
             mail: _("Receive a code by mail on %TRANSPORT%"),
         } },
-        passcode_grid: { label: {
-            '': _("Enter the code shown on your code grid"),
-        } },
+        passcode_grid: {
+            label: {
+                '': _("Enter the code shown on your code grid"),
+            },
+            // The "Receive a new code" option is useless for the passcode grid method; it does not generate any coordinates.
+            hide_retry: true,
+        },
         esupnfc: {
             label: {
                 '': _("Authenticate with your multi-service card on an NFC-compatible smartphone")
