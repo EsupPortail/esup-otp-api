@@ -65,6 +65,9 @@ const msgs = {
         "no_choices_html": /*html*/`
             Veuillez activer l’<a target="_blank">authentification renforcée</a> pour pouvoir accéder à ce service.
         `,
+        "no_allowed_choices_html": /*html*/`
+            Vous n'avez aucune méthode pour le niveau de sécurité élevé demandé par le service
+        `,
         "activateMoreMethods_html": /*html*/`
             <p>Pour une connexion plus simple et sécurisée, activez une méthode moderne :</p>
             <ul>
@@ -117,6 +120,9 @@ const msgs = {
         `,
         "no_choices_html": /*html*/`
             To access this service, activate <a target="_blank">multi-factor authentication</a>.
+        `,
+        "no_allowed_choices_html": /*html*/`
+            You do not have any method for the high level of security required by the service.
         `,
         "activateMoreMethods_html": /*html*/`
             <p>For a faster and more secure login, enable one of the following modern authentication methods:</p>
@@ -241,6 +247,7 @@ function add_html_template() {
     querySelector("form").append(createElement("div", { class: "main1", html: /*html*/`
 
         <div id="no-choices" class="d-none">${_('no_choices_html')}</div>
+        <div id="no-allowed-choices" class="d-none">${_('no_allowed_choices_html')}</div>
 
         <div id="choices">
             <h2>${_("Use one of the following methods to log in")}</h2>
@@ -397,7 +404,7 @@ function add_html_template() {
     })()
 
     function show(idToShow, method) {
-        ["no-choices", "choices", "code"].forEach(function (id) {
+        ["no-choices", "no-allowed-choices", "choices", "code"].forEach(function (id) {
             querySelector('#'+id).classList.toggle('d-none', id !== idToShow);
         });
         // focus on first focusable element
@@ -410,7 +417,8 @@ function add_html_template() {
                 mayDisconnectSocket();
                 break;
             case 'no-choices':
-                set_global_class_for_method('no-choices');
+            case 'no-allowed-choices':
+                set_global_class_for_method(idToShow);
                 break;
             default:
                 set_global_class_for_method('method-' + method);
@@ -763,15 +771,16 @@ function add_html_template() {
     /**
      * @returns {[{method: String, transport: String, transport_text: ?String, text: String, opts: any}]}
      */
-    function computeChoices(_params, methods_and_transports) {
+    function computeChoices(global_params, methods_and_transports) {
         let choices = []
         Object.entries(methods).forEach(function ([method, opts]) {
 
-            if (!(methods_and_transports.methods[method] || {}).active) {
+            var params = methods_and_transports.methods[method];
+            
+            if (!(params || {}).active || global_params.allow_method && !global_params.allow_method(method, params)) {
                 return;
             }
 
-            var params = methods_and_transports.methods[method];
 
             (params.transports.length ? params.transports : ['']).forEach(function (transport) {
                 //if (transport !== '') return;
@@ -802,8 +811,9 @@ function add_html_template() {
         let choices = computeChoices(params, user_params)
         const service = new URLSearchParams(location.search).get("service");
         if (choices.length === 0) {
-            show('no-choices');
-            try { server_log({ warn: "no-choices", uid: params.uid, service: service }); } catch (_e) {}
+            const reason = computeChoices({}, user_params).length ? 'no-allowed-choices' : 'no-choices'
+            show(reason);
+            try { server_log({ warn: reason, uid: params.uid, service: service }); } catch (_e) {}
             return;
         }
         replaceChildren(querySelector("#methodChoices"), ...choices.map(function (choice) {
