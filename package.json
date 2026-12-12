@@ -63,7 +63,7 @@
     "@types/supertest": "6.x",
     "eslint": "10.x",
     "globals": "17.x",
-    "mongodb-memory-server": "10.x",
+    "mongodb-memory-server": "12.x",
     "nodemailer-mock": "2.x",
     "supertest": "7.x"
   },
