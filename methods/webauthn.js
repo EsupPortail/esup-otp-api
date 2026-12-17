@@ -5,7 +5,7 @@ import { logger, auditLogger } from '../services/logger.js';
 import { apiDb } from '../controllers/api.js';
 import { getCurrentTenantProperties } from '../services/multiTenantUtils.js'
 
-import * as SimpleWebAuthnServer from '@simplewebauthn/server';
+import { ConvenienceMetadataService, verifyRegistrationResponse, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { generateChallenge, isoBase64URL } from '@simplewebauthn/server/helpers';
 
 export const name = "webauthn";
@@ -19,6 +19,8 @@ export async function user_activate(user, req, res) {
         "code": "Ok",
     });
 }
+
+await ConvenienceMetadataService.initialize();
 
 const pubkeyTypes = [ // https://www.iana.org/assignments/cose/cose.xhtml#algorithms
     { "type": "public-key", "alg": -  7 }, // ES256
@@ -103,7 +105,7 @@ export async function confirm_user_activate(user, req, res) {
 
     let verification;
     try {
-        verification = await SimpleWebAuthnServer.verifyRegistrationResponse({
+        verification = await verifyRegistrationResponse({
             response: req.body.cred,
             expectedChallenge: user.webauthn.registration.nonce,
             expectedOrigin: allowed_origins,
@@ -126,14 +128,21 @@ export async function confirm_user_activate(user, req, res) {
         user.webauthn.registration.nonce = null;
         user.webauthn.registration.nonce_date = null;
 
-        const { publicKey, id, counter } = verification.registrationInfo.credential;
+        const { credential, aaguid, credentialDeviceType, passkeyProviderMetadata } = verification.registrationInfo;
+        const { publicKey, id, counter } = credential;
+        const singleDevice = isSingleDevice(credentialDeviceType);
+        const name = passkeyProviderMetadata?.friendlyNames["en-US"] || req.body.cred_name;
 
         // PREPEND the new authenticator
         user.webauthn.authenticators.push({
             credentialID: id,
             credentialPublicKey: isoBase64URL.fromBuffer(publicKey),
             counter,
-            name: req.body.cred_name
+            name,
+            infos: {
+                aaguid,
+                singleDevice,
+            },
         });
 
         status = 200;
@@ -145,7 +154,7 @@ export async function confirm_user_activate(user, req, res) {
                     req,
                     action: 'authenticator_created',
                     method: req.params.method,
-                    name: req.body.cred_name,
+                    name,
                 }
             ]
         });
@@ -154,6 +163,10 @@ export async function confirm_user_activate(user, req, res) {
     await apiDb.save_user(user);
     res.status(status);
     res.send({ registered });
+}
+
+function isSingleDevice(credentialDeviceType) {
+    return credentialDeviceType === 'singleDevice';
 }
 
 export async function delete_method_special(user, req, res) {
@@ -254,7 +267,7 @@ export async function verify_webauthn_auth(user, req, res) {
 
     let verification;
     try {
-        verification = await SimpleWebAuthnServer.verifyAuthenticationResponse({
+        verification = await verifyAuthenticationResponse({
             response,
             expectedChallenge: user.webauthn.registration.nonce,
             expectedOrigin: allowed_origins,
@@ -308,6 +321,7 @@ export async function verify_webauthn_auth(user, req, res) {
 
     // update counter
     authenticator.counter = verification.authenticationInfo.newCounter;
+    authenticator.infos.singleDevice = isSingleDevice(verification.authenticationInfo.credentialDeviceType);
 
     // create a token for cas-server
     user.webauthn.registration.logged_in_otp = utils.generate_string_code(16);

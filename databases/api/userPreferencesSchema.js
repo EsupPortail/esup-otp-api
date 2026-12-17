@@ -203,6 +203,10 @@ const schema = {
               type: String,
               default: "Authenticator",
             },
+            infos: {
+              aaguid: String,
+              singleDevice: Boolean,
+            },
           }],
           default: []
         }
