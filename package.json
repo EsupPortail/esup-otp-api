@@ -9,7 +9,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "dependencies": {
-    "@simplewebauthn/server": "13.x",
+    "@simplewebauthn/server": "14.x",
     "crypto-random-string": "5.x",
     "eta": "3.x",
     "etag": "1.x",
