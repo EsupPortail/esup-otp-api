@@ -91,29 +91,23 @@ const schema = {
         }
     },
     push: {
-        device: {
-            platform: {
-                type: String,
-                default: null
-            },
-            gcm_id: {
-                type: String,
-                default: null
-            },
-            manufacturer: {
-                type: String,
-                default: null
-            },
-            model: {
-                type: String,
-                default: null
-            }
+        devices: {
+            type: [{
+                platform: { type: String, default: null },
+                gcm_id: { type: String, default: null },
+                manufacturer: { type: String, default: null },
+                model: { type: String, default: null },
+                token_secret: { type: String, default: null },
+                gcm_id_not_registered: { type: Boolean, default: false },
+                invalid_gcm_id: { type: Boolean, default: false },
+            }],
+            default: []
         },
-        activation_code:{
+        activation_code: {
             type: String,
             default: null
         },
-        activation_fail:{
+        activation_fail: {
             type: Number,
             default: 0
         },
@@ -121,23 +115,11 @@ const schema = {
             type: Boolean,
             default: false
         },
-        gcm_id_not_registered: {
-            type: Boolean,
-            default: false
-        },
-        invalid_gcm_id: {
-            type: Boolean,
-            default: false
-        },
         transports: {
             type: Array,
             default: properties.getEsupProperty('transports')
         },
-        token_secret:{
-            type: String,
-            default: null
-            },
-        code : String,
+        code: String,
         validity_time: Number,
         last_rejection_date: Number,
         timeout: Number, // in seconds, setted when notification is rejected
@@ -146,6 +128,17 @@ const schema = {
             type: String,
             default: null
         },
+        // legacy, deleted after being copied into `devices[0]`
+        device: {
+            platform: { type: String, default: null },
+            gcm_id: { type: String, default: null },
+            manufacturer: { type: String, default: null },
+            model: { type: String, default: null },
+        },
+        token_secret: { type: String, default: null },
+        gcm_id_not_registered: { type: Boolean, default: false },
+        invalid_gcm_id: { type: Boolean, default: false },
+        //
     },
     esupnfc: {
         code : String,

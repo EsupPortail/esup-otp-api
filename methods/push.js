@@ -12,6 +12,8 @@ import admin from "firebase-admin";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import * as sockets from '../server/sockets.js';
 
+export const name = "push";
+
 /**
  * @type {import('ip-location-api').lookup}
  */
@@ -21,36 +23,49 @@ import DeviceDetector from "node-device-detector";
 import { autoActivateTotpReady } from './totp.js';
 import { autoActivateEsupnfcReady } from './esupnfc.js';
 
-const trustGcm_id = properties.getMethod('push').trustGcm_id;
-
-// Set up the sender with you API key, prepare your recipients' registration tokens.
-const proxyUrl = properties.getEsupProperty('proxyUrl');
-
-const api_url = properties.getEsupProperty('api_url');
+const { api_url } = properties.getEsup();
+const pushProperties = properties.getMethod('push');
+pushProperties.code_length ||= 6;
+pushProperties.token_secret_length ||= 128;
 
 /**
  * @type {(message: admin.messaging.Message, dryRun?: boolean) => Promise<string>}
  */
 // initFirebaseAdmin() only if serviceAccount.private_key is defined
-const send = properties.getMethod('push').serviceAccount?.private_key && initFirebaseAdmin();
+const send = pushProperties.serviceAccount?.private_key && initFirebaseAdmin();
 
 
 function initFirebaseAdmin() {
-    const httpAgent = proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined;
+    const httpAgent = pushProperties.proxyUrl ? new HttpsProxyAgent(pushProperties.proxyUrl) : undefined;
     admin.initializeApp({
-        credential: admin.credential.cert(properties.getMethod('push').serviceAccount, httpAgent),
+        credential: admin.credential.cert(pushProperties.serviceAccount, httpAgent),
         httpAgent: httpAgent,
     });
 
     logger.info("firebase-admin initialized");
 
-    initIpLocation()
-        .then(() => logger.info("ip-location-api initialized"))
-        .catch(err => logger.error(err));
+    if (!admin.mock) {
+        initIpLocation()
+            .then(() => logger.info("ip-location-api initialized"))
+            .catch(err => logger.error(err));
+    }
 
     return function sendWithFirebaseAdmin(message, dryRun) {
         return admin.messaging().send(message, dryRun);
     }
+}
+
+function canReceivePushNotifications(device) {
+    return pushProperties.notification && utils.isDeviceGcmIdValidAndRegistered(device);
+}
+
+function findPushDeviceByTokenSecret(user, token_secret) {
+    return user.push.devices.find(device =>
+        utils.stringTimingSafeEqual(device.token_secret, token_secret)
+        || (pushProperties.trustGcm_id
+            && utils.isGcmIdWellFormed(device.gcm_id)
+            && utils.stringTimingSafeEqual(device.gcm_id, token_secret))
+    );
 }
 
 async function initIpLocation() {
@@ -60,16 +75,14 @@ async function initIpLocation() {
     ({ lookup } = await import('ip-location-api'));
 }
 
-export const name = "push";
-
 // https://github.com/sanchezzzhak/node-device-detector#user-content-gettersetteroptions-
 const detector = new DeviceDetector({
 });
 
 export async function send_message(user, req, res) {
-    user.push.code = utils.generate_digit_code(properties.getMethod('random_code').code_length);
-    let validity_time = properties.getMethod('push').validity_time * 60 * 1000;
-    validity_time += new Date().getTime();
+    user.push.code = utils.generate_digit_code(pushProperties.code_length);
+    let validity_time = pushProperties.validity_time * 60 * 1000;
+    validity_time += Date.now();
     user.push.validity_time = validity_time;
     const lt = utils.generate_string_code(30);
     user.push.lt = lt;
@@ -87,63 +100,74 @@ export async function send_message(user, req, res) {
         dryRun = true;
     }
 
-    if (utils.canReceiveNotifications(user)) {
-        /**
-         * @type {admin.messaging.TokenMessage}
-         */
-        const content = {
-            notification: {
-                title: properties.getMethod('push').title,
-                body: properties.getMethod('push').body,
-            },
-            android: {
+    const devices = user.push.devices.filter(canReceivePushNotifications);
+    logger.debug(`push send_message: ${devices.length} device(s) can receive notifications for ${user.uid}`);
+
+
+    if (devices.length) {
+        const api_url = getUrl(req);
+        // One authentication request is broadcast to every registered endpoint.
+        // The login flow only needs one successful response to unlock the CAS
+        // session, but failed tokens are marked so they stop being retried.
+        const responses = await Promise.all(devices.map(async device => {
+            /**
+             * @type {admin.messaging.TokenMessage}
+             */
+            const content = {
                 notification: {
+                    title: pushProperties.title,
+                    body: pushProperties.body,
+                },
+                android: {
+                    notification: {
+                    }
+                },
+                data: {
+                    message: user.push.text,
+                    text: user.push.text,
+                    action: 'auth',
+                    trustGcm_id: pushProperties.trustGcm_id?.toString(),
+                    url: api_url,
+                    uid: user.uid,
+                    lt: user.push.lt
+                },
+                token: device.gcm_id
+            };
+
+            try {
+                return await send(content, dryRun);
+            } catch (err) {
+                if (err.code == "messaging/registration-token-not-registered") {
+                    logger.info(`user ${user.uid} gcm_id not registered (${troncateGcmId(device.gcm_id)})`);
+                    device.gcm_id_not_registered = true;
+                } else if (err.code == "messaging/invalid-registration-token" || err.message == "The registration token is not a valid FCM registration token") {
+                    logger.info(`user ${user.uid} invalid gcm_id (${troncateGcmId(device.gcm_id)})`);
+                    device.invalid_gcm_id = true;
+                } else {
+                    logger.error("Problem to send a notification to " + user.uid + ": " + err);
                 }
-            },
-            data: {
-                message: user.push.text,
-                text: user.push.text,
-                action: 'auth',
-                trustGcm_id: trustGcm_id?.toString(),
-                url: getUrl(req),
-                uid: user.uid,
-                lt: lt
-            },
-            token: user.push.device.gcm_id
-        };
-
-        logger.debug("send gsm push ...");
-
-        try {
-            response = await send(content, dryRun);
-        } catch (err) {
-            if (err.code == "messaging/registration-token-not-registered") {
-                logger.info(`user ${user.uid} gcm_id not registered (${user.push.device.gcm_id})`);
-                user.push.gcm_id_not_registered = true;
-            } else if (err.code == "messaging/invalid-registration-token" || err.message == "The registration token is not a valid FCM registration token") {
-                logger.info(`user ${user.uid} invalid gcm_id (${user.push.device.gcm_id})`);
-                user.push.invalid_gcm_id = true;
-            } else {
-                logger.error("Problem to send a notification to " + user.uid + ": " + err);
+                return false;
             }
-        }
+        }));
 
+        response = responses.some(Boolean);
     }
+
     await apiDb.save_user(user);
 
     if (response) {
-        logger.debug("send gsm push ok : " + response);
+        logger.debug("send push ok : " + response);
         res.send({
             "code": "Ok",
             "message": "notification sent successfully",
         });
     } else {
-        if (!properties.getMethod('push').notification) {
+        if (!pushProperties.notification) {
             logger.debug("Push notification is not activated. See properties/esup.json#methods.push.notification");
         }
         res.send({
             "code": "Ok",
-            "message": "Notification is deactivated." + (properties.getMethod('push').pending ? " Launch Esup Auth app to authenticate." : ""),
+            "message": "Notification is deactivated." + (pushProperties.pending ? " Launch Esup Auth app to authenticate." : ""),
         });
     }
 }
@@ -155,9 +179,9 @@ function getText(req) {
     logger.debug("Client geoip is :" + JSON.stringify(geo));
     const city = geo?.city;
 
-    let text = properties.getMethod('push').text1;
+    let text = pushProperties.text1;
     if (city)
-        text += properties.getMethod('push').text2.replace('$city', city);
+        text += pushProperties.text2.replace('$city', city);
     return text;
 }
 
@@ -179,31 +203,10 @@ export async function verify_code(user, req, code) {
     }
 }
 
-function ifTokenSecretsMatch(user, req) {
-    return utils.stringTimingSafeEqual(user.push.token_secret, req.params.tokenSecret);
-}
-
 export function pending(user, req, res) {
-    const bad_GCM_ID = !utils.isGcmIdValidAndRegistered(user);
-    const body = {
-        code: "Ok",
-        bad_GCM_ID: bad_GCM_ID,
-    }
+    const device = findPushDeviceByTokenSecret(user, req.params.tokenSecret);
 
-    if (bad_GCM_ID) {
-        body.gcm_id = user.push.device.gcm_id;
-    }
-
-    if (user.push.active && properties.getMethodProperty(req.params.method, 'activate') && ifTokenSecretsMatch(user, req) && Date.now() < user.push.validity_time) {
-        res.send({
-            "message": user.push.text,
-            "text": user.push.text,
-            "action": 'auth',
-            "lt": user.push.lt,
-            ...body
-        });
-    }
-    else if (!user.push.active || !utils.stringTimingSafeEqual(req.params.tokenSecret, user.push.token_secret)) {
+    if (!device) {
         res.send({
             "code": "Ok",
             "message": "Les notifications push ont été désactivées pour votre compte",
@@ -211,7 +214,26 @@ export function pending(user, req, res) {
             "action": 'desync'
         });
     }
-    else {
+
+    const bad_GCM_ID = !utils.isDeviceGcmIdValidAndRegistered(device);
+    const body = {
+        code: "Ok",
+        bad_GCM_ID: bad_GCM_ID,
+    }
+
+    if (bad_GCM_ID && device.gcm_id) {
+        body.gcm_id = device.gcm_id;
+    }
+
+    if (pushProperties.activate && Date.now() < user.push.validity_time) {
+        res.send({
+            "message": user.push.text,
+            "text": user.push.text,
+            "action": 'auth',
+            "lt": user.push.lt,
+            ...body
+        });
+    } else {
         res.send(body);
     }
 }
@@ -228,7 +250,6 @@ export async function user_activate(user, req, res) {
     const activation_code = utils.generate_digit_code(6);
     user.push.activation_code = activation_code;
     user.push.activation_fail = null;
-    user.push.active = false;
     const apiHost = getUrl(req);
     const qrCodeUri = apiHost + '/users/' + user.uid + '/methods/push/' + activation_code;
 
@@ -295,11 +316,12 @@ export function redirectToDeepLink(req, res) {
 
 export async function confirm_user_activate(user, req, res) {
     const gcm_id = utils.isGcmIdWellFormed(req.params.gcm_id) ? req.params.gcm_id : null;
-    if (user.push.activation_code != null && user.push.activation_fail < properties.getMethod('push').nbMaxFails && !user.push.active && utils.stringTimingSafeEqual(req.params.activation_code, user.push.activation_code) && (gcm_id || properties.getMethod('push').pending)) {
+    if (user.push.activation_code != null && user.push.activation_fail < pushProperties.nbMaxFails && (pushProperties.allow_multiple_devices || !user.push.active) && utils.stringTimingSafeEqual(req.params.activation_code, user.push.activation_code) && (gcm_id || pushProperties.pending)) {
         let { platform, manufacturer, model } = req.params;
+
         // Esup Auth on iOS now sends the commercial name of the device (and no longer its code name)
         if (manufacturer !== "Apple" || model.includes(",")) {
-            const deviceInfosFromUserAgent = await detector.detectAsync(`${req.params.platform} ${req.params.manufacturer} ${req.params.model}`);
+            const deviceInfosFromUserAgent = await detector.detectAsync(`${platform} ${manufacturer} ${model}`);
             platform = deviceInfosFromUserAgent.os.name || platform;
             manufacturer = deviceInfosFromUserAgent.device.brand || manufacturer;
             model = deviceInfosFromUserAgent.device.model || model;
@@ -309,24 +331,34 @@ export async function confirm_user_activate(user, req, res) {
             platform = "iOS";
         }
 
-        const token_secret = utils.generate_string_code(128);
-        user.push.token_secret = token_secret;
+        // override device if already exists
+        const old_device = gcm_id && user.push.devices.findIndex(device => device.gcm_id == gcm_id);
+        if (gcm_id && old_device != -1) {
+            user.push.devices.splice(old_device, 1);
+        }
+
+        const device = {
+            token_secret: utils.generate_string_code(pushProperties.token_secret_length),
+            platform: platform || "AndroidDev",
+            gcm_id: gcm_id,
+            gcm_id_not_registered: false,
+            invalid_gcm_id: !Boolean(gcm_id),
+            manufacturer: manufacturer || "DevCorp",
+            model: model || "DevDevice",
+        }
+
+        user.push.devices.push(device)
         user.push.active = true;
-        user.push.device.platform = platform || "AndroidDev";
-        user.push.device.gcm_id = gcm_id
-        user.push.gcm_id_not_registered = false;
-        user.push.invalid_gcm_id = !Boolean(gcm_id);
-        user.push.device.manufacturer = manufacturer || "DevCorp";
-        user.push.device.model = model || "DevDevice";
         user.push.activation_code = null;
         user.push.activation_fail = null;
         user.push.timeout = 0;
+
         await apiDb.save_user(user);
         sockets.emitManager(req, 'userPushActivate', { uid: user.uid });
         const data = {
             "code": "Ok",
-            "tokenSecret": token_secret,
-            "hostName": properties.getMethod('push').title,
+            "tokenSecret": device.token_secret,
+            "hostName": pushProperties.title,
         };
         await autoActivateTotpReady(user, res, data);
         await autoActivateEsupnfcReady(user, res, data);
@@ -348,12 +380,13 @@ function troncateGcmId(gcmId) {
 
 // refresh gcm_id when it is regenerated
 export async function refresh_user_gcm_id(user, req, res) {
-    const old_gcm_id = user.push.device.gcm_id;
-    if (ifTokenSecretsMatch(user, req) && (!utils.isGcmIdWellFormed(old_gcm_id) || utils.stringTimingSafeEqual(req.params.gcm_id, user.push.device.gcm_id))) {
-        logger.debug("refresh old gcm_id : " + user.push.device.gcm_id + " with " + req.params.gcm_id_refreshed);
-        user.push.device.gcm_id = req.params.gcm_id_refreshed;
-        user.push.gcm_id_not_registered = false;
-        user.push.invalid_gcm_id = false;
+    const device = findPushDeviceByTokenSecret(user, req.params.tokenSecret);
+    const old_gcm_id = device?.gcm_id;
+    if (device && (!utils.isGcmIdWellFormed(old_gcm_id) || utils.stringTimingSafeEqual(req.params.gcm_id, old_gcm_id))) {
+        logger.debug("refresh old gcm_id : " + old_gcm_id + " with " + req.params.gcm_id_refreshed);
+        device.gcm_id = req.params.gcm_id_refreshed;
+        device.gcm_id_not_registered = false;
+        device.invalid_gcm_id = false;
         await apiDb.save_user(user);
         res.send({
             "code": "Ok",
@@ -364,7 +397,7 @@ export async function refresh_user_gcm_id(user, req, res) {
                     req,
                     action: 'refresh_push',
                     old_gcm_id: troncateGcmId(old_gcm_id),
-                    new_gcm_id: troncateGcmId(user.push.device.gcm_id),
+                    new_gcm_id: troncateGcmId(device.gcm_id),
                 }
             ]
         });
@@ -372,8 +405,6 @@ export async function refresh_user_gcm_id(user, req, res) {
         throw new errors.InvalidCredentialsError();
     }
 }
-
-// Checks whether the tokenSecret received is equal to the one generated, changed by mbdeme on June 2020
 
 export async function accept_authentication(user, req, res) {
     const tokenSecret = checkTokenSecretAndLoginTicket("accept_authentication", user, req, res);
@@ -415,6 +446,9 @@ export async function reject_authentication(user, req, res) {
     });
 }
 
+// Accept/reject requests must prove they come from one registered endpoint.
+// We check token_secret for normal operation; trustGcm_id keeps the former
+// gcm_id-based behavior only when the instance explicitly enables it.
 function checkTokenSecretAndLoginTicket(methodName, user, req, res) {
     const tokenSecret = checkTokenSecret(methodName, user, req, res);
     if (utils.stringTimingSafeEqual(req.params.loginTicket, user.push.lt)) {
@@ -427,12 +461,10 @@ function checkTokenSecretAndLoginTicket(methodName, user, req, res) {
 }
 
 export function checkTokenSecret(methodName, user, req, res) {
-    logger.debug(methodName + " ? " + user.push.token_secret + " VS " + req.params.tokenSecret);
-    let tokenSecret = null;
-    if (trustGcm_id == true && utils.isGcmIdWellFormed(user.push.device.gcm_id) && utils.stringTimingSafeEqual(user.push.device.gcm_id, req.params.tokenSecret))
-        tokenSecret = user.push.token_secret;
-    if (utils.stringTimingSafeEqual(user.push.token_secret, req.params.tokenSecret) || tokenSecret != null) {
-        return tokenSecret;
+    const device = findPushDeviceByTokenSecret(user, req.params.tokenSecret);
+    logger.debug(methodName + " ? push device found = " + Boolean(device));
+    if (device) {
+        return device.token_secret;
     } else {
         logger.warn(user.uid + "'s token_secret match. req.params.tokenSecret=" + req.params.tokenSecret);
         throw new errors.UnvailableMethodOperationError();
@@ -440,13 +472,10 @@ export function checkTokenSecret(methodName, user, req, res) {
 }
 
 async function clearUserPush(user, req, res) {
+    user.push.devices = [];
     user.push.active = false;
     user.push.gcm_id_not_registered = false;
     user.push.invalid_gcm_id = false;
-    user.push.device.platform = null;
-    user.push.device.gcm_id = null;
-    user.push.device.manufacturer = null;
-    user.push.device.model = null;
     user.push.activation_code = null;
     user.push.activation_fail = null;
     user.push.token_secret = null;
@@ -459,8 +488,7 @@ async function clearUserPush(user, req, res) {
 }
 
 export async function user_deactivate(user, req, res) {
-    if (properties.getMethod('push').notification)
-        alert_deactivate(user, req);
+    await Promise.all(user.push.devices.map(device => alert_deactivate_device(user, device, req)))
     await clearUserPush(user, req, res);
     res.status(200);
     res.send({
@@ -468,8 +496,8 @@ export async function user_deactivate(user, req, res) {
     });
 }
 
-async function alert_deactivate(user, req) {
-    if (!utils.canReceiveNotifications(user)) {
+async function alert_deactivate_device(user, device, req) {
+    if (!canReceivePushNotifications(device)) {
         return;
     }
     /**
@@ -491,20 +519,24 @@ async function alert_deactivate(user, req) {
             url: getUrl(req),
             uid: user.uid,
         },
-        token: user.push.device.gcm_id
+        token: device.gcm_id
     };
 
     try {
         await send(content);
     } catch (err) {
-        logger.info(`Problem to send a notification to ${user.uid} for deactivate push: ${err}`);
+        logger.info(`Problem to send a notification to ${user.uid} for deactivate push device: ${err}`);
     }
 }
 
 export async function user_desync(user, req, res) {
     logger.debug(fileUtils.getFileNameFromUrl(import.meta.url) + ' user_desync: ' + user.uid);
-    if (user.push.active && ifTokenSecretsMatch(user, req)) {
-        await clearUserPush(user, req, res);
+    const device = findPushDeviceByTokenSecret(user, req.params.tokenSecret);
+    if (device) {
+        const index = user.push.devices.indexOf(device);
+        removeDevice(user, index);
+
+        user.push.active = Boolean(user.push.devices.length);
 
         await Promise.all([
             apiDb.save_user(user),
@@ -515,4 +547,29 @@ export async function user_desync(user, req, res) {
     res.send({
         "code": "Ok",
     });
+}
+
+export async function delete_method_special(user, req, res) {
+    const deviceId = req.params.authenticator_id;
+    const index = user.push.devices.findIndex(device => device._id.toString() === deviceId);
+    const deleted = removeDevice(user, index);
+    alert_deactivate_device(user, deleted, req);
+
+    await apiDb.save_user(user);
+    sockets.emitManager(req, 'userPushDeactivate', { uid: user.uid });
+
+    res.status(200);
+    res.send({
+        "code": "Ok",
+    });
+}
+
+function removeDevice(user, index) {
+    if (index == -1) {
+        throw new errors.InvalidCredentialsError();
+    }
+
+    const deleted = user.push.devices.splice(index, 1)[0];
+    user.push.active = Boolean(user.push.devices.length);
+    return deleted;
 }

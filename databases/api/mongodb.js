@@ -219,6 +219,19 @@ async function update_active_methods(user) {
         userMethod.active = userMethod.internally_activated && properties.getTransports(random_code).some(transport => user.userDb.getTransport(transport));
     }
 
+    if (user.push.token_secret) {
+        user.push.devices[0] = {
+            ...user.push.device,
+            token_secret: user.push.token_secret,
+            gcm_id_not_registered: user.push.gcm_id_not_registered,
+            invalid_gcm_id: user.push.invalid_gcm_id,
+        };
+        user.push.device = null;
+        user.push.token_secret = null;
+        user.push.gcm_id_not_registered = null;
+        user.push.invalid_gcm_id = null;
+    }
+
     user.hasEnabledMethod = properties.listActivatedMethods().some(method => user[method]?.active);
 
     user.esupnfc.active = Boolean(user.esupnfc.internally_activated || (properties.getMethodProperty('esupnfc', 'autoActivate') && user.hasEnabledMethod) || properties.getMethodProperty('esupnfc', 'autoActivateForAllUsers'));
@@ -228,6 +241,16 @@ async function update_active_methods(user) {
     if (properties.getMethodProperty('esupnfc', 'activate') && properties.getMethodProperty('esupnfc', 'autoActivate') && properties.getMethodProperty('esupnfc', 'saveAutoActivation')) {
         user.esupnfc.internally_activated = user.esupnfc.active;
     }
+}
+
+function parsePushDevice(device) {
+    return device ? {
+        id: device._id.toString(),
+        platform: device.platform,
+        manufacturer: device.manufacturer,
+        model: device.model,
+        canReceiveNotifications: properties.getMethod('push').notification && utils.isDeviceGcmIdValidAndRegistered(device),
+    } : {};
 }
 
 async function find_userDb(uid) {
@@ -310,15 +333,12 @@ export function parse_user(req, user) {
         if (user.push.active) parsed_user.waitingFor = true;
         parsed_user.push = {
             device: {
-                platform: user.push.device.platform,
-                phone_number: user.push.device.phone_number,
-                manufacturer: user.push.device.manufacturer,
-                model: user.push.device.model,
-                canReceiveNotifications: utils.canReceiveNotifications(user),
+                ...parsePushDevice(user.push.devices[0]),
                 activationCode: {},
                 qrCode: {},
                 api_url: {}
             },
+            devices: user.push.devices.map(parsePushDevice),
             activationCode: '',
             api_url: '',
             qrCode: '',
@@ -497,8 +517,14 @@ export async function stats() {
                 ],
                 methods: [{ $group: { _id: null, ...methodGroupFields } }],
                 pushPlatforms: [
+                    // if (user.push.active)
                     { $match: { "push.active": true } },
-                    { $group: { _id: "$push.device.platform", count: { $sum: 1 } } }
+                    // const devices = user.push.devices || [user.push.device];
+                    { $set: { devices: { $ifNull: ["$push.devices", ["$push.device"]] } } },
+                    // flatmap devices
+                    { $unwind: "$devices" },
+                    // count by platform
+                    { $group: { _id: "$devices.platform", count: { $sum: 1 } } }
                 ]
             }
         }
