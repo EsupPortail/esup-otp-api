@@ -4,6 +4,7 @@ import { mock } from 'node:test';
 
 import * as OTPAuth from "otpauth";
 import * as nodemailerMock from 'nodemailer-mock';
+import * as firebaseAdminMock from './utils/firebase-admin-mock.ts';
 
 import * as properties from '../properties/properties.js';
 import * as inMemoryMongoTest from './inMemoryMongoTest.js';
@@ -27,6 +28,7 @@ export async function start(config) {
     config.mongodb.uri = mongoDbUri;
 
     mock.module("nodemailer", { defaultExport: nodemailerMock });
+    mock.module("firebase-admin", { defaultExport: firebaseAdminMock });
 
     server = await import('../server/server.js');
     await server.start(0);
@@ -79,6 +81,14 @@ export function clearEmails() {
     nodemailerMock.mock.reset();
 }
 
+export function getSentNotifications() {
+    return firebaseAdminMock.mock.getSentNotifications();
+}
+
+export function clearNotifications() {
+    firebaseAdminMock.mock.reset();
+}
+
 /** @returns {Promise<[String]>} */
 export async function getUsers(/** @type {api_passwordAuthentication} */ auth) {
     const res = await request(get, '/protected/users', auth).expect(200);
@@ -126,6 +136,7 @@ export async function afterEach() {
         }
         clearEmails();
         clearSms();
+        clearNotifications();
     }
 }
 
@@ -315,6 +326,16 @@ export function deleteTransport(uid, transport, /** @type {api_passwordAuthentic
 
 export function send_message(uid, method, transport, /** @type {hashAuthentication} */ auth) {
     return request(post, `/users/${uid}/methods/${method}/transports/${transport}`, auth);
+}
+
+export async function addMobile(uid, gcmId, model, expectedStatus, /** @type {api_passwordAuthentication} */ auth) {
+    const activation = await standardActivate(uid, 'push', auth).expect(200);
+    return confirm_activate_push(uid, activation.body.activationCode, gcmId, 'iOS', 'Apple', model, auth)
+        .expect(expectedStatus);
+}
+
+export function confirm_activate_push(uid, activationCode, gcm_id, platform, manufacturer, model) {
+    return request(post, `/users/${uid}/methods/push/activate/${activationCode}/${gcm_id}/${platform}/${manufacturer}/${model}`)
 }
 
 export function setDisplayName(uid, displayName, /** @type {api_passwordAuthentication} */ auth) {

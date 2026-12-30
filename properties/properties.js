@@ -59,11 +59,11 @@ export function setMessage (type, message, value) {
     properties.messages[type][message] = value;
 }
 
-export function getEsup () {
+export function getEsup() {
     return properties.esup;
 }
 
-export function setEsup (data) {
+export function setEsup(data) {
     properties.esup = data;
 }
 
