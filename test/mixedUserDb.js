@@ -144,6 +144,12 @@ const config = {
         }
     },
     "transports": ["sms", "mail", "push"],
+    "mobile_app": {
+        "name": "Esup Auth",
+        "android": "https://play.google.com/store/apps/details?id=org.esupportail.esupAuth",
+        "ios": "https://apps.apple.com/fr/app/esup-auth/id1563904941",
+        "deepLinkBase": "esupauth://app/auth/"
+    },
     "mailer": {
         "sender_mail": "auth-api",
         "sender_name": "Université",

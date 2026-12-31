@@ -112,11 +112,11 @@ export async function generateQrCode(url, size = 164) {
  * @param {String} method
  * @param {Object} params
  * @example
- * // return "esupauth://app/auth/push?uid=toto&code=123456&host=https://esup-otp-api.example.com"
+ * // with mobile_app.deepLinkBase = "esupauth://app/auth/", return "esupauth://app/auth/push?uid=toto&code=123456&host=https://esup-otp-api.example.com"
  * getDeepLink("push", { uid: "toto", code: 1234, host: "https://esup-otp-api.example.com" })
  */
 export function getDeepLink(method, params) {
-    return `esupauth://app/auth/${method}?${new URLSearchParams(params)}`;
+    return `${properties.getEsupProperty('mobile_app').deepLinkBase}${method}?${new URLSearchParams(params)}`;
 }
 
 export function isGcmIdWellFormed(gcm_id) {

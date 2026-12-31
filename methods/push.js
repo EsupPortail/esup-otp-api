@@ -143,7 +143,7 @@ export async function send_message(user, req, res) {
         }
         res.send({
             "code": "Ok",
-            "message": "Notification is deactivated." + (properties.getMethod('push').pending ? " Launch Esup Auth app to authenticate." : ""),
+            "message": "Notification is deactivated." + (properties.getMethod('push').pending ? " Launch " + properties.getEsupProperty('mobile_app').name + " app to authenticate." : ""),
         });
     }
 }
@@ -255,11 +255,11 @@ function getUrl(req) {
     return http + '://' + host;
 }
 
-const esupAuth = {android: "https://play.google.com/store/apps/details?id=org.esupportail.esupAuth", ios: "https://apps.apple.com/fr/app/esup-auth/id1563904941"};
 /**
- * If a user scans the push activation QR code without using the Esup Auth app, they will end up here.
+ * If a user scans the push activation QR code without using the mobile app (cf esup.json "mobile_app"), they will end up here.
  */
 export function redirectToDeepLink(req, res) {
+    const mobileApp = properties.getEsupProperty('mobile_app');
     const userAgent = req.userAgent();
     const mobile = /Android/i.test(userAgent) ? "android" :
                    /iPhone|iPad|iPod/i.test(userAgent) ? "ios" :
@@ -269,12 +269,12 @@ export function redirectToDeepLink(req, res) {
     if(mobile) {
         const deeplink = utils.getDeepLink("push", { uid: req.params.uid, code: req.params.tokenSecret, host: getUrl(req) })
         htmlContent = `
-            Veuillez <strong>télécharger</strong> l'application <a href="${esupAuth[mobile]}" target="_blank">Esup Auth</a>.
+            Veuillez <strong>télécharger</strong> l'application <a href="${mobileApp[mobile]}" target="_blank">${mobileApp.name}</a>.
             <br />Puis <strong><a href="${deeplink}">cliquez ici</a></strong>
         `;
     } else {
         htmlContent = `
-            Veuillez télécharger l'application Esup-Auth sur <a href="${esupAuth.android}" target="_blank">Android</a> ou <a href="${esupAuth.ios}" target="_blank">IOS</a>.
+            Veuillez télécharger l'application ${mobileApp.name} sur <a href="${mobileApp.android}" target="_blank">Android</a> ou <a href="${mobileApp.ios}" target="_blank">IOS</a>.
             <br />Puis scannez le QR code depuis l'application.
         `;
     }
@@ -477,7 +477,7 @@ async function alert_deactivate(user, req) {
      */
     const content = {
         notification: {
-            title: "Esup Auth",
+            title: properties.getMethod('push').title,
             body: "Les notifications push ont été désactivées pour votre compte",
         },
         android: {

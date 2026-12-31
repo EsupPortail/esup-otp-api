@@ -20,7 +20,7 @@ export function initialize(server) {
 
     return Promise.all([
         initializeUnprotectedRoutes(server),
-        initializeEsupAuthRoutes(server),
+        initializeMobileAppRoutes(server),
         initializeCasOtpClientRoutes(server),
         initializeNfcRoutes(server),
         initializeProtectedRoutes(server),
@@ -128,7 +128,7 @@ async function initializeCasOtpClientRoutes(server) {
 /**
  * @param { restify.Server } server
  */
-async function initializeEsupAuthRoutes(server) {
+async function initializeMobileAppRoutes(server) {
     server.get("/users/:uid/methods/:method/:tokenSecret", api_controller.pending);
     server.post("/users/:uid/methods/:method/:loginTicket/:tokenSecret", api_controller.accept_authentication);
     server.post("/users/:uid/methods/:method/:loginTicket/:tokenSecret/reject", api_controller.reject_authentication);
@@ -150,7 +150,7 @@ async function initializeNfcRoutes(server) {
     server.post("/esupnfc/isTagable", validator.esupnfc_check_server_ip, esupnfc_controller.esupnfc_check_accept_authentication);
     server.post("/esupnfc/validateTag", validator.esupnfc_check_server_ip, esupnfc_controller.esupnfc_accept_authentication);
     server.post("/esupnfc/display", validator.esupnfc_check_server_ip, esupnfc_controller.esupnfc_send_message);
-    // unprotected route for esup-otp-cas, and esup-auth
+    // unprotected route for esup-otp-cas, and the mobile app
     server.get("/esupnfc/infos", esupnfc_controller.getServerInfos);
     server.get("/esupnfc/infos.svg", esupnfc_controller.getSVG);
 }

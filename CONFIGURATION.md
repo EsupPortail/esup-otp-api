@@ -137,7 +137,7 @@ Please note:
 #### totp
 | key | description |
 |-----|-------------|
-| `autoActivateWithPush` | If the user enables notifications but has not already enabled TOTP, TOTP will be automatically enabled and configured in their Esup Auth app. |
+| `autoActivateWithPush` | If the user enables notifications but has not already enabled TOTP, TOTP will be automatically enabled and configured in their mobile app (cf [mobile_app](#mobile_app)). |
 | `name` | The label attached to the TOTP code, as displayed in the users' app. (Enter the name of the organization.) |
 
 #### random_code
@@ -167,15 +167,32 @@ See [#random_code](#random_code)
 | `validity_time` | How many minutes does the user have to confirm the notification? |
 | `trustGcm_id` |  |
 | `notification` | Enables notification sending. Otherwise (if `"notification": false`), only pending will work. |
-| `pending` | Allows the user to confirm authentication by opening the app rather than clicking on the notification. (This is particularly useful if the user does not allow notifications from Esup Auth.) |
+| `pending` | Allows the user to confirm authentication by opening the app rather than clicking on the notification. (This is particularly useful if the user does not allow notifications from the mobile app.) |
 | `title` | The label displayed in the users' app. (Enter the name of the organization.)
 | `body` | The text of the notification. |
 | `text1` | First part of the authentication validation request text. |
 | `text2` | Remaining part of the authentication validation request text, displayed only if the login request was successfully traced based on its IP address. |
-| `nbMaxFails` | During initial set-up, Esup Auth app uses a 6-digit code (read from the QR code). `nbMaxFails` prevents a hacker from trying countless codes until they find the right one (and thus triggering the method instead of the legitimate user). |
+| `nbMaxFails` | During initial set-up, the mobile app uses a 6-digit code (read from the QR code). `nbMaxFails` prevents a hacker from trying countless codes until they find the right one (and thus triggering the method instead of the legitimate user). |
 
 #### esupnfc
 See [https://www.esup-portail.org/wiki/spaces/esupotp/pages/1104871427/ESUP-OTP#ESUPOTP-AuthentificationvialescartesNFC](https://www.esup-portail.org/wiki/spaces/esupotp/pages/1104871427/ESUP-OTP#ESUPOTP-AuthentificationvialescartesNFC).
+
+## mobile_app
+The mobile application used for the push, totp and esupnfc methods.
+```json
+"mobile_app": {
+    "name": "Esup Auth",
+    "android": "https://play.google.com/store/apps/details?id=org.esupportail.esupAuth",
+    "ios": "https://apps.apple.com/fr/app/esup-auth/id1563904941",
+    "deepLinkBase": "esupauth://app/auth/"
+}
+```
+| key | description |
+|-----|-------------|
+| `name` | Name of the app, displayed in login.js (which also uses it to detect the app webview, from its user-agent), in the page displayed when the push QR code is scanned outside the app, and in the emails sent to users. |
+| `android` | Google Play link of the app. |
+| `ios` | App Store link of the app. |
+| `deepLinkBase` | Beginning of the deep links opening the app (push and totp activation, esupnfc). The method name and the parameters are appended to it, e.g. `esupauth://app/auth/push?uid=...`. |
 
 ## mailer
 | key | description |

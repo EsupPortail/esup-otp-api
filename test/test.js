@@ -145,6 +145,12 @@ const config = {
         }
     },
     "transports": ["sms", "mail", "push"],
+    "mobile_app": {
+        "name": "Esup Auth",
+        "android": "https://play.google.com/store/apps/details?id=org.esupportail.esupAuth",
+        "ios": "https://apps.apple.com/fr/app/esup-auth/id1563904941",
+        "deepLinkBase": "esupauth://app/auth/"
+    },
     "mailer": {
         "sender_mail": "auth-api",
         "sender_name": "Université",
@@ -690,13 +696,13 @@ await test('Esup otp api', async (t) => {
                 "mainContent": "L'authentification par grille de code a été activée pour votre compte."
             }, {
                 "recipients": ["user4@example.org"],
-                "mainContent": "L'authentification par notifications sur l'application mobile Esup Auth a été activée pour votre compte."
+                "mainContent": "L'authentification par notifications sur l'application mobile a été activée pour votre compte."
             }, {
                 "recipients": ["user4@example.org"],
                 "mainContent": "L'authentification par codes TOTP a été activée pour votre compte."
             }, {
                 "recipients": ["user5@example.org"],
-                "mainContent": "L'authentification par notifications sur l'application mobile Esup Auth a été activée pour votre compte."
+                "mainContent": "L'authentification par notifications sur l'application mobile a été activée pour votre compte."
             }, {
                 "recipients": ["user6@example.org"],
                 "mainContent": "Vous recevrez vos codes d'authentification par SMS au numéro 06******601"
@@ -714,7 +720,7 @@ await test('Esup otp api', async (t) => {
                 "mainContent": "L'authentification par codes TOTP a été activée pour votre compte."
             }, {
                 "recipients": ["user9@example.org"],
-                "mainContent": "L'authentification par notifications sur l'application mobile Esup Auth a été activée pour votre compte."
+                "mainContent": "L'authentification par notifications sur l'application mobile a été activée pour votre compte."
             }, {
                 "recipients": ["user9@example.org"],
                 "mainContent": "L'authentification par codes TOTP a été activée pour votre compte."
