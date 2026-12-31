@@ -5,7 +5,7 @@ const msgs = {
         "You refused the request": "Vous avez refusé la demande.",
         "Error": "Erreur",
         "Authenticate by physical factor (WebAuthn)": "S’authentifier par facteur physique (WebAuthn)",
-        "Open the Esup Auth application on your mobile %TRANSPORT% to validate the authentication.": "Ouvrez l’application Esup Auth sur votre portable %TRANSPORT% pour valider l’authentification.",
+        "Open the %APP_NAME% application on your mobile %TRANSPORT% to validate the authentication.": "Ouvrez l’application %APP_NAME% sur votre portable %TRANSPORT% pour valider l’authentification.",
         "Please enter a code:": "Merci de renseigner un code :",
         "Try another method": "Essayez une autre méthode",
         "Error, please try again later": "Erreur, veuillez réessayer ultérieurement",
@@ -19,7 +19,7 @@ const msgs = {
         "Receive a code by mail on %TRANSPORT%": "Recevoir un code par mél sur %TRANSPORT%",
         "Receive a code by SMS on %TRANSPORT%": "Recevoir un code par SMS sur %TRANSPORT%",
         "Authentication failed": "L’authentification a échoué",
-        "Authenticate via the Esup Auth application on your %TRANSPORT%": "S’authentifier via l’application Esup Auth sur votre %TRANSPORT%",
+        "Authenticate via the %APP_NAME% application on your %TRANSPORT%": "S’authentifier via l’application %APP_NAME% sur votre %TRANSPORT%",
         "Enter the 6-digit code": "Saisissez le code de 6 chiffres",
         "Enter the code shown in the cell at the intersection of <strong>row %LINE%</strong> and <strong>column %COLUMN%</strong> of your passcode grid.": "Veuillez saisir le code indiqué au croisement de la <strong>ligne %LINE%</strong> et de la <strong>colonne %COLUMN%</strong> de votre grille de codes.",
         "Enter a TOTP code": "Saisir un code TOTP",
@@ -34,16 +34,16 @@ const msgs = {
         "Use one of the following methods to log in": "Utilisez une des méthodes suivantes pour vous connecter",
         "Receive a new code": "Recevoir un nouveau code",
 
-        "esupAuthWebview_nfc_html": /*html*/`
+        "mobileAppWebview_nfc_html": /*html*/`
             <a id="esupnfc_deeplink" href="%DEEPLINK%">Cliquez ici</a> pour réessayer de scanner votre carte (étudiante ou professionnelle) en NFC.
         `,
         "nfc_html": /*html*/`
             <ol>
-                <li>Télécharger la dernière version de l’application Esup-Auth (pour <a href="%ANDROID_APP_URL%">Android</a> ou <a href="%IOS_APP_URL%">IOS</a>) <b>si ce n’est pas déjà fait</b>.</li>
-                ${/iPhone|iPad|iPod|Android|Esup Auth/i.test(navigator.userAgent) ?
+                <li>Télécharger la dernière version de l’application %APP_NAME% (pour <a href="%ANDROID_APP_URL%">Android</a> ou <a href="%IOS_APP_URL%">IOS</a>) <b>si ce n’est pas déjà fait</b>.</li>
+                ${/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ?
                     `<li><a id="esupnfc_deeplink" href="%DEEPLINK%">Cliquer ici</a>.</li>`:
                     `
-                        <li>Lancer l’application Esup-Auth.</li>
+                        <li>Lancer l’application %APP_NAME%.</li>
                         <li>
                             Configurer l’authentification NFC sur l’application <b>si ce n’est pas déjà fait</b>.
                             <ol style="list-style-type: circle;">
@@ -51,7 +51,7 @@ const msgs = {
                                 <li>Puis sélectionner <span class="inline-block">"Scanner QR code".</span></li>
                                 <li>
                                     Scanner le QR code ci-dessous :
-                                    <img class="esupnfc_qrcode" alt="QR Code" title="à scanner via l’application Esup-Auth" aria-describedby="manual_input_instructions" src="%QRCODE_SRC%" role="img" />
+                                    <img class="esupnfc_qrcode" alt="QR Code" title="à scanner via l’application %APP_NAME%" aria-describedby="manual_input_instructions" src="%QRCODE_SRC%" role="img" />
                                 </li>
                             </ol>
                             <div id="manual_input_instructions">En cas de difficultés pour scanner le QR code, sélectionner "Saisie manuelle", et renseigner l’adresse <span class="inline-block">%API_URL%</span></div>
@@ -90,16 +90,16 @@ const msgs = {
         `,
     },
     en: {
-        "esupAuthWebview_nfc_html": /*html*/`
+        "mobileAppWebview_nfc_html": /*html*/`
             <a id="esupnfc_deeplink" href="%DEEPLINK%">Cliquez ici</a> pour réessayer de scanner votre carte (étudiante ou professionnelle) en NFC.
         `,
         "nfc_html": /*html*/`
             <ol>
-                <li>Download the latest version of the Esup-Auth app (for <a href="%ANDROID_APP_URL%">Android</a> or <a href="%IOS_APP_URL%">IOS</a>) if you haven't already done so.</li>
-                ${/iPhone|iPad|iPod|Android|Esup Auth/i.test(navigator.userAgent) ?
+                <li>Download the latest version of the %APP_NAME% app (for <a href="%ANDROID_APP_URL%">Android</a> or <a href="%IOS_APP_URL%">IOS</a>) if you haven't already done so.</li>
+                ${/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ?
                     `<li><a id="esupnfc_deeplink" href="%DEEPLINK%">Click here</a>.</li>`:
                     `
-                        <li>Launch the Esup-Auth app.</li>
+                        <li>Launch the %APP_NAME% app.</li>
                         <li>
                             Configure NFC authentication on the app if you haven't already done so.
                             <ol style="list-style-type: circle;">
@@ -107,7 +107,7 @@ const msgs = {
                                 <li>Then select <span class="inline-block">"Scanner QR code".</span></li>
                                 <li>
                                     Scan the QR code below:
-                                    <img class="esupnfc_qrcode" alt="QR code" title="to scan using Esup-Auth app" aria-describedby="manual_input_instructions" src="%QRCODE_SRC%" role="img" />
+                                    <img class="esupnfc_qrcode" alt="QR code" title="to scan using %APP_NAME% app" aria-describedby="manual_input_instructions" src="%QRCODE_SRC%" role="img" />
                                 </li>
                             </ol>
                             <div id="manual_input_instructions">If you have trouble scanning the QR code, select <span lang="fr">Saisie manuelle"</span> and enter the address <span class="inline-block">%API_URL%</span></div>
@@ -146,6 +146,13 @@ const msgs = {
         `,
     }
 }
+
+/** cf esup.json "mobile_app" (sent by esup-otp-api with the user infos) */
+let mobileApp = { name: '' };
+function isMobileAppWebview() {
+    return Boolean(mobileApp.name) && navigator.userAgent.toLowerCase().indexOf(mobileApp.name.toLowerCase()) >= 0;
+}
+
 
 function unique(arr) {
     return Array.from(new Set(arr))
@@ -447,6 +454,7 @@ function add_html_template() {
     }
 
     function updateCode_label(code_label) {
+        code_label = code_label.split('%APP_NAME%').join(mobileApp.name);
         ifElt(querySelector('#code_label'), elt => elt.innerHTML = code_label);
     }
 
@@ -647,6 +655,7 @@ function add_html_template() {
                 alert(_("Error, please try again later"));
                 return;
             }
+	    mobileApp = data.mobile_app || mobileApp;
             try {
                 await displayChoices(params, data.user);
             } catch (e) {
@@ -667,11 +676,11 @@ function add_html_template() {
         },
         push: {
             label: {
-                push: _("Authenticate via the Esup Auth application on your %TRANSPORT%"),
+                push: _("Authenticate via the %APP_NAME% application on your %TRANSPORT%"),
             },
             hide_submitCode: true,
             retryText: _("Request a new notification"),
-            code_label_afterSubmit: _("Open the Esup Auth application on your mobile %TRANSPORT% to validate the authentication."),
+            code_label_afterSubmit: _("Open the %APP_NAME% application on your mobile %TRANSPORT% to validate the authentication."),
         },
         totp: {
             label: {
@@ -712,16 +721,16 @@ function add_html_template() {
                 }
 
                 const esupnfcValues = {
-                    '%ANDROID_APP_URL%': 'https://play.google.com/store/apps/details?id=org.esupportail.esupAuth',
-                    '%IOS_APP_URL%': 'https://apps.apple.com/fr/app/esup-auth/id1563904941',
+                    '%ANDROID_APP_URL%': mobileApp.android,
+		    '%IOS_APP_URL%': mobileApp.ios,
                     '%QRCODE_SRC%': `${params.apiUrl}esupnfc/infos.svg`,
                     '%DEEPLINK%': esupnfc_secret.server_infos.deepLink,
                     '%ETABLISSEMENT%': esupnfc_secret.server_infos.etablissement,
                     '%API_URL%': params.apiUrl,
                 };
 
-                if (/Esup Auth/i.test(navigator.userAgent)) {
-                    return _('esupAuthWebview_nfc_html', esupnfcValues);
+                if (isMobileAppWebview()) {
+                    return _('mobileAppWebview_nfc_html', esupnfcValues);
                 } else {
                     return _('nfc_html', esupnfcValues);
                 }
@@ -786,7 +795,7 @@ function add_html_template() {
                 //if (transport !== '') return;
                 var transport_text = transport && methods_and_transports.transports[transport];
                 if (opts.label[transport]) {
-                    var text = opts.label[transport].replace('%TRANSPORT%', transport_text)
+                    var text = opts.label[transport].replace('%TRANSPORT%', transport_text).replace('%APP_NAME%', mobileApp.name)
                     choices.push({
                         method: method,
                         transport: transport,

@@ -137,7 +137,7 @@ Exemple de configuration :
 #### totp
 | clé | description |
 |-----|-------------|
-| `autoActivateWithPush` | Si l’utilisateur active les notifications alors qu’il n’a pas déjà activé TOTP, TOTP sera automatiquement activé et configuré dans son Application Esup Auth. |
+| `autoActivateWithPush` | Si l’utilisateur active les notifications alors qu’il n’a pas déjà activé TOTP, TOTP sera automatiquement activé et configuré dans son application mobile (cf [mobile_app](#mobile_app)). |
 | `name` | Le libellé associé au code TOTP, affiché dans l’application des utilisateurs. (Mettre le nom de l’établissement.) |
 
 #### random_code
@@ -167,7 +167,7 @@ Voir [#random_code](#random_code)
 | `validity_time` | Combien l’utilisateur a de minutes pour valider la notification. |
 | `trustGcm_id` |  |
 | `notification` | Active l’envoi de notification. Sinon (si `"notification": false`) seul le pending fonctionnera. |
-| `pending` | Permet à l’utilisateur de valider l’authentification en ouvrant l’application plutôt qu’en cliquant sur la notification. (Utile notamment si l’utilisateur n’autorise pas les notifications provenant d’Esup Auth.) |
+| `pending` | Permet à l’utilisateur de valider l’authentification en ouvrant l’application plutôt qu’en cliquant sur la notification. (Utile notamment si l’utilisateur n’autorise pas les notifications provenant de l’application mobile.) |
 | `title` | Le libellé affiché dans l’application des utilisateurs. (Mettre le nom de l’établissement.) |
 | `body` | Le texte de la notification. |
 | `text1` | Première partie du texte de demande de validation de l’authentification. |
@@ -176,6 +176,23 @@ Voir [#random_code](#random_code)
 
 #### esupnfc
 Voir [https://www.esup-portail.org/wiki/spaces/esupotp/pages/1104871427/ESUP-OTP#ESUPOTP-AuthentificationvialescartesNFC](https://www.esup-portail.org/wiki/spaces/esupotp/pages/1104871427/ESUP-OTP#ESUPOTP-AuthentificationvialescartesNFC).
+
+## mobile_app
+L’application mobile utilisée par les méthodes push, totp et esupnfc.
+```json
+"mobile_app": {
+    "name": "Esup Auth",
+    "android": "https://play.google.com/store/apps/details?id=org.esupportail.esupAuth",
+    "ios": "https://apps.apple.com/fr/app/esup-auth/id1563904941",
+    "deepLinkBase": "esupauth://app/auth/"
+}
+```
+| clé | description |
+|-----|-------------|
+| `name` | Nom de l’application, affiché dans login.js (qui l’utilise aussi pour détecter la webview de l’application, à partir de son user-agent), dans la page affichée quand le QR code push est scanné hors de l’application, et dans les emails envoyés aux utilisateurs. |
+| `android` | Lien Google Play de l’application. |
+| `ios` | Lien App Store de l’application. |
+| `deepLinkBase` | Début des deep links ouvrant l’application (activation push et totp, esupnfc). Le nom de la méthode et les paramètres y sont ajoutés, par exemple `esupauth://app/auth/push?uid=...`. |
 
 ## mailer
 | clé | description |
