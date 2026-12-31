@@ -31,6 +31,7 @@ const msgs = {
         "Please wait": "Veuillez patienter",
         "Request a new notification": "Demander une nouvelle notification",
         "Show the code": "Afficher le code",
+        "Hide the code": "Masquer le code",
         "Use one of the following methods to log in": "Utilisez une des méthodes suivantes pour vous connecter",
         "Receive a new code": "Recevoir un nouveau code",
 
@@ -263,11 +264,19 @@ function add_html_template() {
             <p>
               <label for="token">
                 <div id="code_label"></div>
-                <input type="text" id="token" class="obfuscated" required
-                minlength="6" maxlength="6" pattern="[0-9]{6}" inputmode="numeric"
-                placeholder="${_("Enter the 6-digit code")}"
-                accesskey="m" autocomplete="one-time-code" name="token" value="">
-              </label>
+                <div id="token_with_toggle">
+                  <input type="text" id="token" class="obfuscated" required
+                  minlength="6" maxlength="6" pattern="[0-9]{6}" inputmode="numeric"
+                  placeholder="${_("Enter the 6-digit code")}"
+                  accesskey="m" autocomplete="one-time-code" name="token" value="">
+                  <button type="button" id="toggle_code_visibility" title="${_("Show the code")}" aria-label="${_("Show the code")}">
+                     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                        <path fill="currentColor" d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/>
+                        <path class="slash" stroke="currentColor" stroke-width="2" d="M4 3l17 18"/>
+                     </svg>
+                  </button>
+                </div>
+	      </label>
             </p>
             <p>
               <label id="toggle_code_visibility-LABEL" for="toggle_code_visibility">
@@ -389,6 +398,13 @@ function add_html_template() {
         }
     }
 
+    function toggle_code_visibility() {
+        const obfuscated = querySelector("#token").classList.toggle("obfuscated");
+        const label = obfuscated ? _("Show the code") : _("Hide the code");
+        this.title = label;
+        this.setAttribute("aria-label", label);
+    }
+
     function clear_errors() {
         ifElt(querySelector("#errors"), elt => elt.remove())
     }
@@ -428,7 +444,7 @@ function add_html_template() {
     async function show_method(params, chosen) {
         show('code', chosen.method);
 
-        for (const elt of querySelectorAll("#token, #submitCode, #toggle_code_visibility-LABEL")) {
+        for (const elt of querySelectorAll("#token, #submitCode, #toggle_code_visibility")) {
           elt.classList.toggle('d-none', chosen.opts.hide_submitCode === true);
         }
         ifElt(querySelector("#token"), elt => elt.focus());
@@ -634,7 +650,7 @@ function add_html_template() {
 
         add_html_template()
 
-        document.getElementById("token").oninput = function () { autosubmitIfValid(this) }
+        document.getElementById("toggle_code_visibility").onclick = toggle_code_visibility;
         onclick("#back_to_choices", () => { clear_errors(); show('choices'); });
 
         configureLinkToOtpManager("#no-choices a", params);

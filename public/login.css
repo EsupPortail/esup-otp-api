@@ -66,10 +66,29 @@ h2 {
     font-size: 16px;
 }
 
-#toggle_code_visibility {
-    margin: 3px;
+#token_with_toggle {
+    display: flex;
+    align-items: center;
 }
 
+#token_with_toggle #token {
+    padding-right: 3.5rem;
+}
+
+#toggle_code_visibility {
+    margin: 3px;
+    display: flex;
+    margin: 0 0.5rem 0 -3rem;
+    padding: 0.5rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+ 
+.obfuscated + #toggle_code_visibility .slash {
+    display: none;
+}
 
 .obfuscated {
     -webkit-text-security: disc;
